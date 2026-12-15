@@ -7,6 +7,10 @@ import {
   scoreLead,
   deduplicateLeads,
   buildDailyBrief,
+  scoreRedditPost,
+  evaluatePublishReadiness,
+  buildProposalDocuments,
+  buildOpsDashboardHtml,
 } from "../scripts/ops/ops-core.mjs";
 
 describe("ops-core: domain normalization and CSV round-trip", () => {
@@ -198,5 +202,188 @@ describe("ops-core: deduplication and daily briefing generation", () => {
     expect(report).toContain("First Preview in 60 Minutes");
     expect(report).toContain("Studio Vana");
     expect(report).toContain("LOCAL_CRM_ONLY");
+  });
+});
+
+describe("ops-core: Reddit community scout scoring and safety filtering", () => {
+  it("scores genuine conversion/website help requests high with zero-link advice and human_approved = false", () => {
+    const scored = scoreRedditPost({
+      id: "t3_abc123",
+      subreddit: "IndianStartups",
+      title: "Getting 350 clicks/week to our D2C landing page but zero enquiries — feedback?",
+      selftext:
+        "Visitors bounce on mobile within seconds without clicking our contact button. How should we restructure above the fold?",
+      locked: false,
+      over_18: false,
+    });
+
+    expect(scored.skip).toBe(false);
+    expect(scored.relevance_score).toBeGreaterThanOrEqual(70);
+    expect(scored.pain_category).toBe("CONVERSION_DROP");
+    expect(scored.human_approved).toBe(false);
+    expect(scored.reply_draft.length).toBeGreaterThan(80);
+    expect(scored.reply_draft).not.toMatch(/https?:\/\/|webora\.design/i);
+  });
+
+  it("skips self-promotional vendor threads and locked or removed posts", () => {
+    const selfPromo = scoreRedditPost({
+      title: "[For Hire] We build websites and landing pages — DM me for quotes",
+      selftext: "My web design agency offers cheap packages.",
+    });
+    expect(selfPromo.skip).toBe(true);
+    expect(selfPromo.skip_reason).toBe("self_promotion_or_vendor_pitch");
+
+    const lockedPost = scoreRedditPost({
+      title: "Need website redesign feedback",
+      selftext: "Please review my store.",
+      locked: true,
+    });
+    expect(lockedPost.skip).toBe(true);
+    expect(lockedPost.skip_reason).toBe("locked_removed_or_empty");
+  });
+});
+
+describe("ops-core: social publisher pre-flight approval gate", () => {
+  const approvedReelRow = {
+    Day: "1",
+    Date: "2026-12-16",
+    Channel: "INSTAGRAM",
+    Format: "REEL",
+    Title: "First Preview in 60 Minutes",
+    Hook: "Most agencies take six weeks.",
+    Asset_Path: "D:/Development/Webora/marketing/reels/reel-01.mp4",
+    Status: "APPROVED",
+    Approved_By_Human: "TRUE",
+  };
+
+  it("strictly blocks unapproved posts, DRAFT status, missing local assets, missing API credentials, and manual-only platforms", () => {
+    expect(
+      evaluatePublishReadiness(
+        { ...approvedReelRow, Approved_By_Human: "FALSE" },
+        { assetExists: true, hasMetaCreds: true, hasYoutubeCreds: true },
+      ),
+    ).toEqual({
+      ready: false,
+      reason: "Blocked: Approved_By_Human must be explicitly set to TRUE",
+    });
+
+    expect(
+      evaluatePublishReadiness(
+        { ...approvedReelRow, Status: "DRAFT" },
+        { assetExists: true, hasMetaCreds: true },
+      ).ready,
+    ).toBe(false);
+
+    expect(
+      evaluatePublishReadiness(approvedReelRow, {
+        assetExists: false,
+        hasMetaCreds: true,
+      }).ready,
+    ).toBe(false);
+
+    expect(
+      evaluatePublishReadiness(approvedReelRow, {
+        assetExists: true,
+        hasMetaCreds: false,
+      }).ready,
+    ).toBe(false);
+
+    expect(
+      evaluatePublishReadiness(
+        { ...approvedReelRow, Channel: "REDDIT" },
+        { assetExists: true, hasMetaCreds: true, hasYoutubeCreds: true },
+      ).ready,
+    ).toBe(false);
+  });
+
+  it("allows publishing only when human approval, status, local media file, and platform credentials are all verified", () => {
+    const igReady = evaluatePublishReadiness(approvedReelRow, {
+      assetExists: true,
+      hasMetaCreds: true,
+    });
+    expect(igReady.ready).toBe(true);
+
+    const ytReady = evaluatePublishReadiness(
+      { ...approvedReelRow, Channel: "YOUTUBE_SHORTS", Status: "SCHEDULED" },
+      { assetExists: true, hasYoutubeCreds: true },
+    );
+    expect(ytReady.ready).toBe(true);
+  });
+});
+
+describe("ops-core: commercial proposal generator and V3.3 visual ops console", () => {
+  it("generates founder-approval-gated Markdown and V3.3 printable HTML proposals with 60-minute preview workflow and 50/50 milestones", () => {
+    const result = buildProposalDocuments({
+      clientName: "Aarav Mehta",
+      businessName: "EXAMPLE_DO_NOT_SEND — Studio Vana Interiors",
+      websiteUrl: "https://studiovana.example",
+      serviceTier: "Business Growth",
+      identifiedProblem: "Missing mobile viewport and structured consultation enquiry flow.",
+      dateStr: "2026-12-16",
+    });
+
+    expect(result.slug).toBe("sample-studio-vana-interiors");
+    expect(result.resolvedPriceRange).toContain("₹35,000");
+    expect(result.markdown).toContain("DRAFT — REQUIRES FOUNDER APPROVAL BEFORE SENDING");
+    expect(result.markdown).toContain("60 minutes");
+    expect(result.markdown).toContain("50% Kickoff Milestone");
+    expect(result.html).toContain("DRAFT — REQUIRES FOUNDER APPROVAL BEFORE SENDING");
+    expect(result.html).toContain("#efebe3");
+    expect(result.html).toContain("#14130f");
+    expect(result.html).toContain("#b3321a");
+  });
+
+  it("renders a self-contained V3.3 HTML dashboard escaping untrusted strings and embedding zero secrets", () => {
+    const html = buildOpsDashboardHtml({
+      dateStr: "2026-12-16",
+      calendarRows: [
+        {
+          Day: "1",
+          Date: "2026-12-16",
+          Channel: "INSTAGRAM",
+          Format: "REEL",
+          Title: "Reel 01",
+          Hook: "60-minute preview",
+          Asset_Path: "reels/reel-01.mp4",
+          Status: "DRAFT",
+          Approved_By_Human: "FALSE",
+        },
+      ],
+      leads: [
+        {
+          business_name: "Studio <Vana>",
+          website_url: "https://studiovana.example",
+          lead_score: 82,
+          pipeline_stage: "QUALIFIED",
+          recommended_service: "Website redesign",
+          identified_problem: "Missing viewport",
+          outreach_draft: "Hi Studio Vana",
+          human_approved: false,
+        },
+      ],
+      redditQueue: [
+        {
+          id: "t3_1",
+          subreddit: "smallbusiness",
+          title: "Need website help",
+          skip: false,
+          skip_reason: "",
+          relevance_score: 88,
+          pain_category: "CONVERSION_DROP",
+          reply_draft: "Focus above the fold.",
+          human_approved: false,
+        },
+      ],
+      proposals: ["PROPOSAL-sample-studio-vana-2026-12-16.md"],
+      syncStatus: "LOCAL_CRM_ONLY",
+    });
+
+    expect(html).toContain("Visual Operations Console");
+    expect(html).toContain("#efebe3");
+    expect(html).toContain("#14130f");
+    expect(html).toContain("#b3321a");
+    expect(html).toContain("Studio &lt;Vana&gt;");
+    expect(html).not.toContain("Studio <Vana>");
+    expect(html).not.toMatch(/SUPABASE_SERVICE_ROLE_KEY|META_GRAPH_ACCESS_TOKEN|YOUTUBE_ACCESS_TOKEN/);
   });
 });

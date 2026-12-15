@@ -543,3 +543,858 @@ export function buildDailyBrief({
 
   return lines.join("\n");
 }
+
+/**
+ * Escape text safely for HTML embedding.
+ */
+export function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+/**
+ * Convert a business or topic label into a clean filesystem-safe kebab slug.
+ */
+export function slugify(value) {
+  return (
+    String(value ?? "")
+      .toLowerCase()
+      .replace(/^example_do_not_send\s*[—:-]?\s*/i, "sample-")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 60) || "client"
+  );
+}
+
+/**
+ * Evaluate a public Reddit post for website/conversion/storefront help intent,
+ * filter out locked/removed/self-promotional threads, and generate a helpful,
+ * zero-link, non-promotional community reply draft (human_approved = false).
+ */
+export function scoreRedditPost(post = {}) {
+  const title = String(post.title ?? "").trim();
+  const body = String(post.selftext ?? "").trim();
+  const combined = `${title}\n${body}`;
+
+  if (
+    post.locked ||
+    post.over_18 ||
+    post.removed_by_category ||
+    !title ||
+    /^\[(removed|deleted)\]$/i.test(body)
+  ) {
+    return {
+      skip: true,
+      skip_reason: "locked_removed_or_empty",
+      relevance_score: 0,
+      pain_category: "NONE",
+      reply_draft: "",
+      human_approved: false,
+    };
+  }
+
+  const promoPattern =
+    /(?:\[for\s*hire\]|\bfor\s+hire\b|\bwe\s+build\s+websites\b|\bmy\s+web\s+design\s+agency\b|\bdm\s+me\s+for\b|\boffering\s+free\s+websites\b|\bhire\s+me\b|\bi\s+will\s+build\s+your\s+website\b)/i;
+  if (promoPattern.test(combined)) {
+    return {
+      skip: true,
+      skip_reason: "self_promotion_or_vendor_pitch",
+      relevance_score: 0,
+      pain_category: "NONE",
+      reply_draft: "",
+      human_approved: false,
+    };
+  }
+
+  let score = 0;
+  if (
+    /(?:roast\s+my\s+(?:website|landing\s+page|store)|(?:website|landing\s+page|store|catalogue)[\s\S]{0,60}\b(?:feedback|critique|review|not\s+converting)\b|(?:traffic|clicks|visitors)[\s\S]{0,60}\b(?:no|zero)\s+(?:sales|leads|enquiries|conversions|orders)\b|need\s+a\s+(?:new\s+)?website|redesign(?:ing)?\s+(?:my|our)\s+(?:site|website)|website\s+isn'?t\s+getting\s+leads)/i.test(
+      combined,
+    )
+  ) {
+    score += 46;
+  }
+  if (
+    /\b(?:website|landing\s+page|homepage|storefront|e-?commerce\s+site|online\s+store|web\s+design|redesign|product\s+catalogue)\b/i.test(
+      combined,
+    )
+  ) {
+    score += 24;
+  }
+  if (
+    /\b(?:conversion|bounce\s+rate|mobile|slow|page\s+speed|seo|enquir(?:y|ies)|bookings?|checkout|above\s+the\s+fold|cta|trust|wix|squarespace|shopify|wordpress)\b/i.test(
+      combined,
+    )
+  ) {
+    score += 18;
+  }
+  if (/(?:\?|\bhelp\b|\badvice\b|\bfeedback\b|\bthoughts\b|\bstruggling\b)/i.test(combined)) {
+    score += 12;
+  }
+
+  const relevance_score = Math.max(0, Math.min(100, score));
+  if (relevance_score < 35) {
+    return {
+      skip: true,
+      skip_reason: "low_website_intent",
+      relevance_score,
+      pain_category: "NONE",
+      reply_draft: "",
+      human_approved: false,
+    };
+  }
+
+  let pain_category;
+  let reply_draft;
+
+  if (/\b(?:traffic|bounce|converting|conversion|no\s+sales|no\s+leads|checkout|cart)\b/i.test(combined)) {
+    pain_category = "CONVERSION_DROP";
+    reply_draft =
+      "When a page gets clicks without enquiries or sales, three checks above the fold usually expose the leak fastest:\n\n1. State the exact offer and who it is for in the first headline (visitors on mobile give you ~3 seconds before bouncing).\n2. Replace generic 'Contact Us' menus with one unmistakable primary action (a short enquiry step, booking slot, or direct WhatsApp/call trigger) visible without scrolling.\n3. Put concrete proof right beside that action—real work photos, clear deliverables, or transparent pricing tiers—so a first-time visitor does not have to guess if you are active and credible.";
+  } else if (/\b(?:slow|speed|mobile|viewport|bloat|lighthouse|cls)\b/i.test(combined)) {
+    pain_category = "MOBILE_SPEED";
+    reply_draft =
+      "Mobile speed and layout shifts usually hurt small-business sites more than desktop visuals. A quick triage order that works reliably:\n\n1. Test on a real 390px phone viewport first—make sure the headline, primary button, and proof fit cleanly without pinch-zooming or horizontal scroll.\n2. Convert hero and product images to properly sized WebP with explicit width/height attributes so the layout never jumps while loading.\n3. Trim third-party chat widgets and heavy animation scripts on initial load; static HTML + self-hosted WOFF2 fonts make a site feel instant even on mid-range mobile data.";
+  } else if (/\b(?:redesign|outdated|refresh|rebuild|migrating)\b/i.test(combined)) {
+    pain_category = "REDESIGN_ADVICE";
+    reply_draft =
+      "Before changing visuals on a redesign, audit what is already earning search traffic or referrals so you do not lose existing equity:\n\n1. Keep every working URL path (or map 1:1 canonicals/redirects) so existing bookmarks and Google rankings carry over.\n2. Rewrite the homepage around your customer's decision order: clear offer -> real proof/examples -> how the process works -> friction-free enquiry.\n3. Simplify navigation to 4–5 high-intent destinations rather than burying core services inside dropdowns.";
+  } else {
+    pain_category = "LAUNCH_STRUCTURE";
+    reply_draft =
+      "For a first business website, clarity beats page count every time. A clean 5-part structure on a single fast page often outperforms a sprawling 10-page template:\n\n1. Opening headline: exactly what you do, who you serve, and one primary CTA button.\n2. Visual proof: 2–3 real examples, photos, or transparent scope cards.\n3. How it works: 3–4 plain-language steps from first enquiry to delivery.\n4. Answers to common buyer hesitations (timeline, scope, or starting price).\n5. Direct, low-friction contact path tested end-to-end on mobile.";
+  }
+
+  return {
+    skip: false,
+    skip_reason: "",
+    relevance_score,
+    pain_category,
+    reply_draft,
+    human_approved: false,
+  };
+}
+
+/**
+ * Strict pre-flight gate before any social/video post can be published via API.
+ */
+export function evaluatePublishReadiness(
+  calendarRow,
+  { assetExists = false, hasMetaCreds = false, hasYoutubeCreds = false } = {},
+) {
+  if (!calendarRow || typeof calendarRow !== "object") {
+    return { ready: false, reason: "Blocked: Missing calendar row record" };
+  }
+  if (calendarRow.Approved_By_Human !== "TRUE") {
+    return {
+      ready: false,
+      reason: "Blocked: Approved_By_Human must be explicitly set to TRUE",
+    };
+  }
+  const status = String(calendarRow.Status ?? "").toUpperCase();
+  if (!["APPROVED", "SCHEDULED"].includes(status)) {
+    return {
+      ready: false,
+      reason: `Blocked: Status is "${calendarRow.Status || "EMPTY"}" (must be APPROVED or SCHEDULED)`,
+    };
+  }
+  if (!assetExists) {
+    return {
+      ready: false,
+      reason: `Blocked: Local media asset missing on disk (${calendarRow.Asset_Path || "no path"})`,
+    };
+  }
+
+  const channel = String(calendarRow.Channel ?? "").toUpperCase();
+  if (channel === "INSTAGRAM" || channel === "FACEBOOK") {
+    if (!hasMetaCreds) {
+      return {
+        ready: false,
+        reason:
+          "Blocked: Meta Graph API credentials (IG_USER_ID / META_GRAPH_ACCESS_TOKEN) not configured in .env.local",
+      };
+    }
+    return {
+      ready: true,
+      reason: "Ready: Human-approved, asset verified, and Meta Graph API configured",
+    };
+  }
+
+  if (channel === "YOUTUBE_SHORTS") {
+    if (!hasYoutubeCreds) {
+      return {
+        ready: false,
+        reason:
+          "Blocked: YouTube Data API v3 credentials (YOUTUBE_ACCESS_TOKEN) not configured in .env.local",
+      };
+    }
+    return {
+      ready: true,
+      reason: "Ready: Human-approved, asset verified, and YouTube Data API v3 configured",
+    };
+  }
+
+  return {
+    ready: false,
+    reason: `Blocked: Platform "${channel || "UNKNOWN"}" requires manual founder posting (automated API publishing disabled)`,
+  };
+}
+
+const TIER_CATALOG = {
+  launchpad: {
+    label: "Launchpad / Essential Web Presence",
+    defaultPrice: "₹14,999 – ₹24,999",
+    defaultTimeline: "First live preview in < 60 minutes (after kickoff); same-day completion",
+    deliverables: [
+      "Custom V3 editorial direction & responsive mobile-first design",
+      "Focused conversion architecture (up to 3 core pages or high-converting landing flow)",
+      "Direct WhatsApp + structured enquiry brief integration",
+      "Technical SEO foundations (prerendered HTML, Open Graph, sitemap, schema.org JSON-LD)",
+      "Custom domain, SSL & production deployment handoff",
+    ],
+  },
+  growth: {
+    label: "Business Growth Website",
+    defaultPrice: "₹35,000 – ₹65,000",
+    defaultTimeline: "First live preview in < 60 minutes (after kickoff); 1–3 day full multi-page polish",
+    deliverables: [
+      "Complete multi-page brand & service architecture (up to 8 custom routes)",
+      "Conversion-engineered enquiry / booking journey with attribution capture",
+      "Case-study or service-catalogue presentation tailored to your buyers",
+      "Self-hosted variable typography, performance optimization & zero-tracker privacy setup",
+      "Full cross-device QA (320px mobile through 1920px desktop) + launch support",
+    ],
+  },
+  ecommerce: {
+    label: "E-Commerce / Custom Interactive Experience",
+    defaultPrice: "₹75,000+",
+    defaultTimeline: "Interactive direction preview in < 60 minutes; milestone delivery scoped to catalogue",
+    deliverables: [
+      "Bespoke storefront, B2B product catalogue, or interactive 3D/motion web experience",
+      "Structured category discovery, product detail templates & enquiry/checkout pathway",
+      "60fps procedural motion / WebGL engineering with graceful mobile & reduced-motion fallbacks",
+      "Comprehensive SEO, structured data & production hosting architecture",
+      "Dedicated post-launch refinement & handover documentation",
+    ],
+  },
+  memory_gifts: {
+    label: "Memory Gifts — Personal Keepsake Website",
+    defaultPrice: "₹999 – ₹4,999 (Little Moments ₹999 · Our Story ₹2,499 · Forever Edition ₹4,999)",
+    defaultTimeline: "Preview in < 60 minutes; finished keepsake website within 90 minutes of work starting",
+    deliverables: [
+      "Handcrafted private memory website composed from your photographs & personal letter",
+      "Story chapters, milestone timeline & optional background song (Our Story / Forever Edition)",
+      "Optional family wishes wall & printable QR keepsake card (Forever Edition)",
+      "Private WhatsApp-ready link (with optional password protection)",
+    ],
+  },
+};
+
+function resolveTierConfig(serviceTier) {
+  const raw = String(serviceTier ?? "").toLowerCase();
+  if (/memory|gift|keepsake/.test(raw)) return TIER_CATALOG.memory_gifts;
+  if (/e-?commerce|store|catalogue|custom|interactive|75/.test(raw)) {
+    return TIER_CATALOG.ecommerce;
+  }
+  if (/launch|landing|essential|starter|14,999/.test(raw)) {
+    return TIER_CATALOG.launchpad;
+  }
+  return TIER_CATALOG.growth;
+}
+
+/**
+ * Generate paired V3.3-branded Markdown and printable HTML commercial proposals,
+ * stamped DRAFT — REQUIRES FOUNDER APPROVAL BEFORE SENDING.
+ */
+export function buildProposalDocuments({
+  clientName = "Client Team",
+  businessName = "Prospective Business",
+  websiteUrl = "",
+  serviceTier = "Business Growth",
+  identifiedProblem = "Opportunity to establish a clearer, mobile-first digital presence and direct enquiry journey.",
+  timeline = "",
+  priceRange = "",
+  dateStr = new Date().toISOString().slice(0, 10),
+} = {}) {
+  const tier = resolveTierConfig(serviceTier);
+  const resolvedPriceRange = priceRange || tier.defaultPrice;
+  const resolvedTimeline = timeline || tier.defaultTimeline;
+  const slug = slugify(businessName);
+  const approvalBanner = "DRAFT — REQUIRES FOUNDER APPROVAL BEFORE SENDING";
+
+  const markdown = [
+    `> **${approvalBanner}**`,
+    "",
+    `# WEBORA — PROJECT PROPOSAL: ${businessName}`,
+    "",
+    `- **Prepared For:** ${clientName} (${businessName})`,
+    ...(websiteUrl ? [`- **Current URL Reviewed:** ${websiteUrl}`] : []),
+    `- **Date:** ${dateStr}`,
+    `- **Recommended Engagement:** ${tier.label}`,
+    `- **Estimated Investment:** **${resolvedPriceRange}**`,
+    `- **Target Turnaround:** ${resolvedTimeline}`,
+    "",
+    "---",
+    "",
+    "## 1. Diagnostic Context & Opportunity",
+    "",
+    identifiedProblem,
+    "",
+    "Your website is part of your sales process—it is where first impressions become trust, where curiosity becomes clarity, and where a visitor becomes your next customer.",
+    "",
+    "## 2. Recommended Scope & Deliverables",
+    "",
+    ...tier.deliverables.map((item) => `- ${item}`),
+    "",
+    "## 3. The Webora Same-Day / 60-Minute Preview Workflow",
+    "",
+    "1. **Discover & Brief Alignment:** Confirm goals, offer hierarchy, and visual references.",
+    "2. **Live Preview in Under 60 Minutes:** Once we start work, you review a working custom preview within 60 minutes—never a generic static wireframe weeks later.",
+    "3. **Refine & Responsive QA:** Polish copy, mobile touch targets, SEO metadata, and enquiry routing together.",
+    "4. **Launch & Handover:** Final verification, domain connection, and live deployment.",
+    "",
+    "## 4. Commercial Investment & Milestone Terms",
+    "",
+    `- **Engagement Tier:** ${tier.label}`,
+    `- **Investment Range:** **${resolvedPriceRange}** *(final fixed figure confirmed prior to kickoff)*`,
+    "- **Payment Structure:**",
+    "  - **50% Kickoff Milestone** upon scope confirmation to commence build",
+    "  - **50% Completion Milestone** upon final review approval prior to public DNS/launch handover",
+    "",
+    "---",
+    "",
+    "**WEBORA — Independent Web Design Studio**  ",
+    "Web: https://webora.design · Email: kiratveersinghralhan@gmail.com · Phone / WhatsApp: +91 98148 00017",
+    "",
+  ].join("\n");
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Proposal — ${escapeHtml(businessName)} | WEBORA</title>
+  <style>
+    :root {
+      --paper: #efebe3;
+      --plinth: #f8f5ef;
+      --ink: #14130f;
+      --muted: #5c584f;
+      --signal: #b3321a;
+      --rule: rgba(20, 19, 15, 0.16);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+      padding: 40px 20px;
+    }
+    .sheet {
+      max-width: 860px;
+      margin: 0 auto;
+      background: var(--plinth);
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 48px 52px;
+    }
+    .approval-banner {
+      background: var(--signal);
+      color: #f8f5ef;
+      font-family: "Courier New", monospace;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      padding: 10px 14px;
+      border-radius: 3px;
+      margin-bottom: 32px;
+      text-transform: uppercase;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+      border-bottom: 1px solid var(--rule);
+      padding-bottom: 24px;
+      margin-bottom: 32px;
+    }
+    .wordmark {
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.04em;
+    }
+    .wordmark span { color: var(--signal); margin-left: 2px; }
+    .eyebrow {
+      font-family: "Courier New", monospace;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    h1 {
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 34px;
+      line-height: 1.1;
+      letter-spacing: -0.04em;
+      margin: 8px 0 16px;
+    }
+    h2 {
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+      margin: 32px 0 12px;
+      padding-top: 20px;
+      border-top: 1px solid var(--rule);
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 24px;
+      background: var(--paper);
+      padding: 20px 24px;
+      border-radius: 4px;
+      border-left: 3px solid var(--signal);
+    }
+    .meta-grid small {
+      display: block;
+      font-family: "Courier New", monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .meta-grid strong { font-size: 15px; }
+    ul, ol { padding-left: 20px; }
+    li { margin-bottom: 8px; }
+    footer {
+      margin-top: 40px;
+      padding-top: 20px;
+      border-top: 1px solid var(--rule);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .sheet { border: 0; padding: 24px; max-width: none; }
+      .approval-banner { border: 1px solid var(--signal); }
+    }
+  </style>
+</head>
+<body>
+  <article class="sheet">
+    <div class="approval-banner">${escapeHtml(approvalBanner)}</div>
+    <header>
+      <div>
+        <div class="wordmark">webora<span>&#10035;</span></div>
+        <div class="eyebrow">Independent Web Design &amp; Development Studio</div>
+      </div>
+      <div class="eyebrow">Issued ${escapeHtml(dateStr)}</div>
+    </header>
+
+    <div class="eyebrow">Project Proposal</div>
+    <h1>${escapeHtml(businessName)}</h1>
+
+    <section class="meta-grid" aria-label="Proposal summary">
+      <div><small>Prepared For</small><strong>${escapeHtml(clientName)}</strong></div>
+      <div><small>Recommended Scope</small><strong>${escapeHtml(tier.label)}</strong></div>
+      <div><small>Estimated Investment</small><strong>${escapeHtml(resolvedPriceRange)}</strong></div>
+      <div><small>Turnaround</small><strong>${escapeHtml(resolvedTimeline)}</strong></div>
+      ${websiteUrl ? `<div style="grid-column: 1 / -1"><small>Reviewed Presence</small><strong>${escapeHtml(websiteUrl)}</strong></div>` : ""}
+    </section>
+
+    <h2>01 / Diagnostic Context &amp; Opportunity</h2>
+    <p>${escapeHtml(identifiedProblem)}</p>
+    <p>Your website is part of your sales process&mdash;where first impressions become trust, curiosity becomes clarity, and a visitor becomes your next customer.</p>
+
+    <h2>02 / Recommended Deliverables</h2>
+    <ul>
+      ${tier.deliverables.map((item) => `<li>${escapeHtml(item)}</li>`).join("\n      ")}
+    </ul>
+
+    <h2>03 / Same-Day &amp; 60-Minute Preview Workflow</h2>
+    <ol>
+      <li><strong>Discover &amp; Brief Alignment:</strong> Confirm business goals, audience, and offer structure.</li>
+      <li><strong>First Preview in Under 60 Minutes:</strong> Once work starts, review a live custom preview within 60 minutes.</li>
+      <li><strong>Refine &amp; Device QA:</strong> Polish copy, responsive mobile layouts, and direct enquiry/WhatsApp paths.</li>
+      <li><strong>Launch &amp; Handover:</strong> Domain configuration, SEO verification, and live deployment.</li>
+    </ol>
+
+    <h2>04 / Investment &amp; Milestone Terms</h2>
+    <ul>
+      <li><strong>Estimated Investment:</strong> ${escapeHtml(resolvedPriceRange)} <em>(final fixed quote confirmed prior to kickoff)</em></li>
+      <li><strong>50% Kickoff Milestone:</strong> Due upon scope approval to begin design &amp; engineering.</li>
+      <li><strong>50% Launch Milestone:</strong> Due upon final preview sign-off prior to live production handover.</li>
+    </ul>
+
+    <footer>
+      <span>WEBORA &middot; https://webora.design</span>
+      <span>kiratveersinghralhan@gmail.com &middot; +91 98148 00017</span>
+    </footer>
+  </article>
+</body>
+</html>
+`;
+
+  return {
+    slug,
+    tierLabel: tier.label,
+    resolvedPriceRange,
+    resolvedTimeline,
+    markdown,
+    html,
+  };
+}
+
+/**
+ * Render a self-contained, zero-secret local HTML Visual Operations Console
+ * styled in WEBORA's V3.3 Evergreen Signature palette (#efebe3 / #14130f / #b3321a).
+ */
+export function buildOpsDashboardHtml({
+  dateStr,
+  calendarRows = [],
+  leads = [],
+  redditQueue = [],
+  proposals = [],
+  syncStatus = "LOCAL_CRM_ONLY",
+} = {}) {
+  const isCalendarApproved = (r) =>
+    String(r.Approved_By_Human ?? "").toUpperCase() === "TRUE";
+  const publishedPosts = calendarRows.filter((r) => r.Status === "PUBLISHED");
+  const todaysPosts = calendarRows.filter((r) => r.Date === dateStr);
+  const pendingContentApprovals = todaysPosts.filter(
+    (r) => !isCalendarApproved(r) && r.Status !== "PUBLISHED",
+  );
+  const unapprovedLeads = leads.filter(
+    (l) => !l.human_approved && Number(l.lead_score ?? 0) >= 50,
+  );
+  const unapprovedReddit = redditQueue.filter((r) => !r.human_approved);
+  const totalPendingApprovals =
+    pendingContentApprovals.length +
+    unapprovedLeads.length +
+    unapprovedReddit.length;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WEBORA — Visual Operations Console (${escapeHtml(dateStr)})</title>
+  <style>
+    :root {
+      --paper: #efebe3;
+      --paper-deep: #e4ded2;
+      --plinth: #f8f5ef;
+      --ink: #14130f;
+      --muted: #5c584f;
+      --signal: #b3321a;
+      --rule: rgba(20, 19, 15, 0.15);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.55;
+    }
+    .topbar {
+      background: var(--ink);
+      color: var(--paper);
+      padding: 18px clamp(20px, 4vw, 56px);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      border-bottom: 3px solid var(--signal);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .wordmark {
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 24px;
+      font-weight: 600;
+      letter-spacing: -0.04em;
+    }
+    .wordmark span { color: var(--signal); }
+    .badge {
+      font-family: "Courier New", monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 4px 9px;
+      border-radius: 3px;
+      border: 1px solid rgba(239, 235, 227, 0.25);
+    }
+    .badge-signal {
+      background: var(--signal);
+      color: #fff;
+      border-color: var(--signal);
+      font-weight: 700;
+    }
+    .badge-pill {
+      display: inline-block;
+      font-family: "Courier New", monospace;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 3px;
+      background: var(--paper-deep);
+      color: var(--ink);
+      text-transform: uppercase;
+    }
+    .badge-pill.warn { background: #fbe9e5; color: var(--signal); font-weight: 700; }
+    .badge-pill.ok { background: #e4efe6; color: #1a5e2a; font-weight: 700; }
+    main {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 32px clamp(20px, 4vw, 56px) 64px;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+    .kpi {
+      background: var(--plinth);
+      border: 1px solid var(--rule);
+      border-radius: 5px;
+      padding: 18px 20px;
+    }
+    .kpi small {
+      display: block;
+      font-family: "Courier New", monospace;
+      font-size: 11px;
+      letter-spacing: 0.09em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .kpi strong {
+      display: block;
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 32px;
+      line-height: 1.15;
+      margin-top: 6px;
+    }
+    .kpi.alert { border-left: 4px solid var(--signal); }
+    section.panel {
+      background: var(--plinth);
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 24px 26px;
+      margin-bottom: 24px;
+    }
+    section.panel h2 {
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+      margin: 0 0 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--rule);
+      padding-bottom: 12px;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      padding: 16px 18px;
+    }
+    .card h3 {
+      margin: 0 0 6px;
+      font-size: 16px;
+      font-family: "Space Grotesk", Arial, sans-serif;
+    }
+    .meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    pre.draft {
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: var(--plinth);
+      border: 1px solid var(--rule);
+      border-radius: 3px;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 13px;
+      margin: 8px 0 0;
+    }
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--rule);
+      vertical-align: top;
+    }
+    th {
+      font-family: "Courier New", monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    tr.today { background: #fbe9e5; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg width="32" height="32" viewBox="0 0 64 64" aria-hidden="true">
+        <rect width="64" height="64" rx="8" fill="#efebe3"/>
+        <path transform="translate(12 13) scale(.1)" fill="#14130f" d="M0 0L75 320H130L200 150L270 320H325L400 0H335L285 210L223 50H177L115 210L65 0Z"/>
+        <rect x="12" y="50" width="16" height="3" fill="#b3321a"/>
+      </svg>
+      <div>
+        <div class="wordmark">webora<span>&#10035;</span></div>
+      </div>
+      <span class="badge">Visual Operations Console</span>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class="badge">Date: ${escapeHtml(dateStr)}</span>
+      <span class="badge">Mode: ${escapeHtml(syncStatus)}</span>
+      <span class="badge badge-signal">Human Approval Gate: Active</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="kpis">
+      <div class="kpi alert">
+        <small>Pending Human Approvals</small>
+        <strong>${totalPendingApprovals}</strong>
+      </div>
+      <div class="kpi">
+        <small>CRM Leads Tracked</small>
+        <strong>${leads.length}</strong>
+      </div>
+      <div class="kpi">
+        <small>Reddit Value Drafts</small>
+        <strong>${redditQueue.length}</strong>
+      </div>
+      <div class="kpi">
+        <small>30-Day Calendar Published</small>
+        <strong>${publishedPosts.length} / ${calendarRows.length}</strong>
+      </div>
+      <div class="kpi">
+        <small>Proposals Generated</small>
+        <strong>${proposals.length}</strong>
+      </div>
+    </div>
+
+    <section class="panel" aria-labelledby="leads-heading">
+      <h2 id="leads-heading">
+        <span>01 / CRM Leads &amp; Diagnostic Outreach Queue</span>
+        <span class="badge-pill ${unapprovedLeads.length ? "warn" : "ok"}">${unapprovedLeads.length} Awaiting Approval</span>
+      </h2>
+      ${
+        leads.length === 0
+          ? "<p>No leads in CRM yet. Run <code>npm run ops:audit</code> to score prospects.</p>"
+          : `<div class="cards">${leads
+              .slice(0, 12)
+              .map(
+                (lead) => `<article class="card">
+              <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
+                <h3>${escapeHtml(lead.business_name)}</h3>
+                <span class="badge-pill ${lead.human_approved ? "ok" : "warn"}">${lead.human_approved ? "Approved" : "Approval Needed"} &middot; ${Number(lead.lead_score ?? 0)}/100</span>
+              </div>
+              <div class="meta">${escapeHtml(lead.website_url || "No website")} &middot; ${escapeHtml(lead.industry || "General")} &middot; Stage: <strong>${escapeHtml(lead.pipeline_stage || "DISCOVERED")}</strong> &middot; Fit: <strong>${escapeHtml(lead.recommended_service || "Business websites")}</strong></div>
+              <div class="meta"><strong>Identified Gap:</strong> ${escapeHtml(lead.identified_problem)}</div>
+              <pre class="draft">${escapeHtml(lead.outreach_draft)}</pre>
+            </article>`,
+              )
+              .join("")}</div>`
+      }
+    </section>
+
+    <section class="panel" aria-labelledby="reddit-heading">
+      <h2 id="reddit-heading">
+        <span>02 / Reddit Community Help Queue (Zero-Link Value Replies)</span>
+        <span class="badge-pill ${unapprovedReddit.length ? "warn" : "ok"}">${unapprovedReddit.length} Awaiting Review</span>
+      </h2>
+      ${
+        redditQueue.length === 0
+          ? "<p>No Reddit discussions queued. Run <code>npm run ops:reddit -- --offline-sample</code> or live <code>npm run ops:reddit</code>.</p>"
+          : `<div class="cards">${redditQueue
+              .slice(0, 8)
+              .map(
+                (item) => `<article class="card">
+              <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
+                <h3>r/${escapeHtml(item.subreddit)} &mdash; ${escapeHtml(item.title)}</h3>
+                <span class="badge-pill warn">Score ${Number(item.relevance_score ?? 0)}/100</span>
+              </div>
+              <div class="meta">Category: <strong>${escapeHtml(item.pain_category)}</strong> &middot; Approved: <strong>${item.human_approved ? "TRUE" : "FALSE"}</strong> ${item.url ? `&middot; <span>${escapeHtml(item.url)}</span>` : ""}</div>
+              <pre class="draft">${escapeHtml(item.reply_draft)}</pre>
+            </article>`,
+              )
+              .join("")}</div>`
+      }
+    </section>
+
+    <section class="panel" aria-labelledby="calendar-heading">
+      <h2 id="calendar-heading">
+        <span>03 / 30-Day Content &amp; Reel Calendar</span>
+        <span class="badge-pill">${todaysPosts.length} Scheduled for ${escapeHtml(dateStr)}</span>
+      </h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Day</th>
+              <th>Date</th>
+              <th>Channel</th>
+              <th>Format</th>
+              <th>Title &amp; Hook</th>
+              <th>Status</th>
+              <th>Human Approved</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${calendarRows
+              .map(
+                (row) => `<tr class="${row.Date === dateStr ? "today" : ""}">
+              <td><strong>${escapeHtml(row.Day)}</strong></td>
+              <td>${escapeHtml(row.Date)}</td>
+              <td><span class="badge-pill">${escapeHtml(row.Channel)}</span></td>
+              <td>${escapeHtml(row.Format)}</td>
+              <td><strong>${escapeHtml(row.Title)}</strong><br/><span style="color:var(--muted)">${escapeHtml(row.Hook)}</span></td>
+              <td><span class="badge-pill">${escapeHtml(row.Status)}</span></td>
+              <td><span class="badge-pill ${isCalendarApproved(row) ? "ok" : "warn"}">${escapeHtml(row.Approved_By_Human)}</span></td>
+            </tr>`,
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
+`;
+}

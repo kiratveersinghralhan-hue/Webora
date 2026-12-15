@@ -97,3 +97,78 @@ export function buildDailyBrief(params: {
   enquiries?: Record<string, unknown>[];
   syncStatus?: string;
 }): string;
+
+export interface RedditPostInput {
+  id?: string;
+  subreddit?: string;
+  title?: string;
+  selftext?: string;
+  author?: string;
+  url?: string;
+  permalink?: string;
+  locked?: boolean;
+  over_18?: boolean;
+  removed_by_category?: string | null;
+  created_utc?: number;
+}
+
+export interface RedditScoreResult {
+  skip: boolean;
+  skip_reason: string;
+  relevance_score: number;
+  pain_category: string;
+  reply_draft: string;
+  human_approved: boolean;
+}
+
+export interface RedditQueueItem extends RedditPostInput, RedditScoreResult {
+  discovered_at?: string;
+}
+
+export interface PublishReadinessResult {
+  ready: boolean;
+  reason: string;
+}
+
+export interface ProposalInput {
+  clientName?: string;
+  businessName?: string;
+  websiteUrl?: string;
+  serviceTier?: string;
+  identifiedProblem?: string;
+  timeline?: string;
+  priceRange?: string;
+  dateStr?: string;
+}
+
+export interface ProposalDocumentsResult {
+  slug: string;
+  tierLabel: string;
+  resolvedPriceRange: string;
+  resolvedTimeline: string;
+  markdown: string;
+  html: string;
+}
+
+export function escapeHtml(value: unknown): string;
+export function slugify(value: unknown): string;
+export function scoreRedditPost(post?: RedditPostInput): RedditScoreResult;
+export function evaluatePublishReadiness(
+  calendarRow: Partial<CalendarRow> | null | undefined,
+  envState?: {
+    assetExists?: boolean;
+    hasMetaCreds?: boolean;
+    hasYoutubeCreds?: boolean;
+  },
+): PublishReadinessResult;
+export function buildProposalDocuments(
+  params?: ProposalInput,
+): ProposalDocumentsResult;
+export function buildOpsDashboardHtml(params: {
+  dateStr: string;
+  calendarRows?: CalendarRow[];
+  leads?: CrmLead[];
+  redditQueue?: RedditQueueItem[];
+  proposals?: string[];
+  syncStatus?: string;
+}): string;

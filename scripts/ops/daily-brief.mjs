@@ -1,8 +1,13 @@
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseCsv, loadLocalEnv, buildDailyBrief } from "./ops-core.mjs";
+import {
+  parseCsv,
+  loadLocalEnv,
+  buildDailyBrief,
+  buildOpsDashboardHtml,
+} from "./ops-core.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../..");
@@ -13,6 +18,13 @@ const CALENDAR_PATH = path.join(
   "30-DAY-CONTENT-TRACKER.csv",
 );
 const CRM_JSON_PATH = path.join(MARKETING_ROOT, "crm", "leads-crm.json");
+const REDDIT_QUEUE_PATH = path.join(
+  MARKETING_ROOT,
+  "community",
+  "reddit-queue.json",
+);
+const PROPOSALS_DIR = path.join(MARKETING_ROOT, "proposals");
+const DASHBOARD_DIR = path.join(MARKETING_ROOT, "dashboard");
 const REPORTS_DIR = path.join(MARKETING_ROOT, "reports");
 
 function getArg(flag, fallback) {
@@ -79,6 +91,7 @@ async function main() {
   }
 
   await mkdir(REPORTS_DIR, { recursive: true });
+  await mkdir(DASHBOARD_DIR, { recursive: true });
   const env = loadLocalEnv(path.join(REPO_ROOT, ".env.local"));
 
   const calendarRows = existsSync(CALENDAR_PATH)
@@ -86,6 +99,12 @@ async function main() {
     : [];
   const localLeads = existsSync(CRM_JSON_PATH)
     ? JSON.parse(await readFile(CRM_JSON_PATH, "utf8"))
+    : [];
+  const redditQueue = existsSync(REDDIT_QUEUE_PATH)
+    ? JSON.parse(await readFile(REDDIT_QUEUE_PATH, "utf8"))
+    : [];
+  const proposals = existsSync(PROPOSALS_DIR)
+    ? (await readdir(PROPOSALS_DIR)).filter((name) => name.endsWith(".md"))
     : [];
 
   const { remoteLeads, remoteEnquiries, syncStatus } =
@@ -100,9 +119,22 @@ async function main() {
     syncStatus,
   });
 
+  const dashboardHtml = buildOpsDashboardHtml({
+    dateStr,
+    calendarRows,
+    leads,
+    redditQueue,
+    proposals,
+    syncStatus,
+  });
+
   const outPath = path.join(REPORTS_DIR, `DAILY-BRIEF-${dateStr}.md`);
+  const dashboardPath = path.join(DASHBOARD_DIR, "index.html");
   await writeFile(outPath, markdown, "utf8");
-  console.log(`Daily operations briefing written to ${outPath} [${syncStatus}].`);
+  await writeFile(dashboardPath, dashboardHtml, "utf8");
+  console.log(
+    `Daily operations briefing written to ${outPath} and visual console updated at ${dashboardPath} [${syncStatus}].`,
+  );
 }
 
 main().catch((error) => {

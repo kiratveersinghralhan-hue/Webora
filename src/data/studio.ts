@@ -305,7 +305,7 @@ export const projects: Project[] = [
     websiteUrl: null,
     image: null,
     imageNote: "Project preview to follow",
-    featured: true,
+    featured: false,
     caseStudy: false,
     year: null,
   },

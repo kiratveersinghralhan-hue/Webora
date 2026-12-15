@@ -4,6 +4,8 @@
     { "source": "/services", "destination": "/services/index.html" },
     { "source": "/studio", "destination": "/studio/index.html" },
     { "source": "/start-project", "destination": "/start-project/index.html" },
+    { "source": "/memory-gifts", "destination": "/memory-gifts/index.html" },
+    { "source": "/diwali-gifts", "destination": "/diwali-gifts/index.html" },
     { "source": "/privacy", "destination": "/privacy/index.html" },
     {
       "source": "/work/harvester-parts",

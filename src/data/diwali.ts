@@ -9,7 +9,7 @@ export const diwaliEdition = {
   name: "Memory Gifts",
   year: 2026,
   greeting: "Made for someone special",
-  route: "/diwali-gifts",
+  route: "/memory-gifts",
 } as const;
 
 export type GiftId = "little-moments" | "our-story" | "forever-edition";

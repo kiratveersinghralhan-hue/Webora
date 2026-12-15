@@ -8,15 +8,76 @@ const statusPhrase = {
   CONCEPT: "Website concept explored by Webora.",
 } as const satisfies Record<ProjectStatus, string>;
 
+/** Legacy routes that stay live but consolidate onto a canonical route. */
+const aliases: Record<string, string> = { "/diwali-gifts": "/memory-gifts" };
+
+/**
+ * Canonical route in GitHub Pages directory form: aliases folded onto their
+ * canonical route and a trailing slash on every non-root route.
+ */
+export function canonicalPath(path: string) {
+  const route = path.replace(/\/+$/, "") || "/";
+  const target = aliases[route] ?? route;
+  return target === "/" ? "/" : `${target}/`;
+}
+
+const serviceNames = [
+  "Web Design",
+  "Landing Pages",
+  "E-Commerce",
+  "Custom Interactive Websites",
+  "Memory Gift Websites",
+];
+
+/** Organization + ProfessionalService JSON-LD; urls only when a site origin is set. */
+export function structuredData(origin?: string) {
+  const sameAs = ["https://www.instagram.com/webora.web.design/"];
+  const email = "kiratveersinghralhan@gmail.com";
+  const telephone = "+919814800017";
+  return [
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      name: "Webora",
+      description: "Web Design Studio",
+      email,
+      telephone,
+      sameAs,
+      ...(origin ? { url: origin } : {}),
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "ProfessionalService",
+      name: "Webora",
+      description:
+        "Independent web design and development studio for businesses: business websites, landing pages, online stores, custom interactive websites and Memory Gift websites.",
+      ...(origin ? { url: `${origin}/` } : {}),
+      telephone,
+      email,
+      address: { "@type": "PostalAddress", addressCountry: "IN" },
+      areaServed: ["India", "Worldwide"],
+      sameAs,
+      hasOfferCatalog: {
+        "@type": "OfferCatalog",
+        name: "Webora services",
+        itemListElement: serviceNames.map((name) => ({
+          "@type": "Offer",
+          itemOffered: { "@type": "Service", name },
+        })),
+      },
+    },
+  ];
+}
+
 export function metadata(path: string) {
-  const pages: Record<string, [string, string]> = {
+  const pages: Record<string, [string, string, string?]> = {
     "/": [
       "Premium Web Design & Development Studio",
       "Webora designs and develops distinctive, responsive websites for businesses: business websites, online stores, landing pages and custom interactive experiences.",
     ],
     "/work": [
       "Website Design Work & Case Studies",
-      "Explore Webora website work: Harvester Parts, Gloss Boss, VEYRATH and an editorial website in progress, with case studies and live websites.",
+      "Explore Webora website work: Harvester Parts, Gloss Boss and VEYRATH, with case studies and live websites.",
     ],
     "/services": [
       "Web Design & Development Services",
@@ -30,9 +91,10 @@ export function metadata(path: string) {
       "Start a Website Project",
       "Tell Webora about your business and website goals in a short six-step brief, and start a considered project conversation.",
     ],
-    "/diwali-gifts": [
-      "Memory Gifts: Personal Gift Websites",
+    "/memory-gifts": [
+      "Memory Gifts",
       "Personal gift websites from ₹999. After discussion and work begins, preview in under 60 minutes and receive your gift website within 90 minutes.",
+      "Memory Gifts — Custom Keepsake Websites in 90 Minutes | Webora",
     ],
     "/privacy": [
       "Privacy Policy",
@@ -52,9 +114,9 @@ export function metadata(path: string) {
       description: `${lead} ${statusPhrase[project.status]}`,
     };
   }
-  const [name, description] = pages[path] || [
+  const [name, description, fullTitle] = pages[aliases[path] ?? path] || [
     "Page Not Found",
     "Find your way back to the Webora studio.",
   ];
-  return { title: `${name} — WEBORA`, description };
+  return { title: fullTitle ?? `${name} — WEBORA`, description };
 }

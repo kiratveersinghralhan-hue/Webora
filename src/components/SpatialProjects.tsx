@@ -140,7 +140,7 @@ export function SpatialProjects({ archive = false }: { archive?: boolean }) {
           </summary>
           <div className="archive-list">
             {projects
-              .filter((item) => !item.featured)
+              .filter((item) => item.status === "CONCEPT")
               .map((item) => (
                 <Link key={item.slug} to={`/work/${item.slug}`}>
                   <span>{item.name}</span>

@@ -10,7 +10,7 @@ import { useReducedMotion } from "../hooks/useMotion";
 import { ProjectActions } from "./Projects";
 
 const pad = (value: number) => String(value).padStart(2, "0");
-const concepts = projects.filter((item) => !item.featured);
+const concepts = projects.filter((item) => item.status === "CONCEPT");
 
 function Sheet({
   project,

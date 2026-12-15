@@ -502,7 +502,7 @@ export default function StartProject() {
                     </strong>
                     We’ve noted your edition. For a gift, tell us who it’s for
                     in place of a business name; choose “Other” as the category.{" "}
-                    <Link to="/diwali-gifts#editions">Change edition</Link>
+                    <Link to="/memory-gifts#editions">Change edition</Link>
                   </span>
                 </p>
               )}

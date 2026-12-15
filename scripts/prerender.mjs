@@ -7,7 +7,9 @@ const server = await createServer({
 });
 try {
   const { render } = await server.ssrLoadModule("/src/entry-server.tsx");
-  const { metadata } = await server.ssrLoadModule("/src/data/seo.ts");
+  const { metadata, canonicalPath, structuredData } = await server.ssrLoadModule(
+    "/src/data/seo.ts",
+  );
   const { projects } = await server.ssrLoadModule("/src/data/studio.ts");
   const base = server.config.base;
   const restore = `<script>(function(){var params=new URLSearchParams(location.search);var route=params.get('__webora_route');if(!route)return;try{var target=new URL(route,location.origin);if(target.origin!==location.origin||!target.pathname.startsWith(${JSON.stringify(base)}))return;history.replaceState(null,'',target.pathname+target.search+target.hash);document.documentElement.dataset.pagesRedirect='true';}catch{}})();</script>`;
@@ -41,6 +43,7 @@ try {
     "/services",
     "/studio",
     "/start-project",
+    "/memory-gifts",
     "/diwali-gifts",
     "/privacy",
     ...projects
@@ -67,24 +70,15 @@ try {
         /(<meta property="og:description" content=")[^"]*("\s*\/?>)/,
         `$1${escape(meta.description)}$2`,
       );
-    const structured = {
-      "@context": "https://schema.org",
-      "@type": "Organization",
-      name: "Webora",
-      description: "Web Design Studio",
-      email: "kiratveersinghralhan@gmail.com",
-      telephone: "+919814800017",
-      sameAs: ["https://www.instagram.com/webora.web.design/"],
-      ...(origin ? { url: origin } : {}),
-    };
+    const structured = structuredData(origin);
     html = html.replace(
       "</head>",
-      `<meta name="twitter:title" content="${escape(meta.title)}" /><meta name="twitter:description" content="${escape(meta.description)}" /><script type="application/ld+json">${JSON.stringify(structured)}</script></head>`,
+      `<meta name="twitter:title" content="${escape(meta.title)}" /><meta name="twitter:description" content="${escape(meta.description)}" />${structured.map((item) => `<script type="application/ld+json">${JSON.stringify(item)}</script>`).join("")}</head>`,
     );
     if (origin)
       html = html.replace(
         "</head>",
-        `<link rel="canonical" href="${origin}${path}" /><meta property="og:url" content="${origin}${path}" /><meta property="og:image" content="${origin}/og.png" /><meta name="twitter:image" content="${origin}/og.png" /></head>`,
+        `<link rel="canonical" href="${origin}${canonicalPath(path)}" /><meta property="og:url" content="${origin}${canonicalPath(path)}" /><meta property="og:image" content="${origin}/og.png" /><meta name="twitter:image" content="${origin}/og.png" /></head>`,
       );
     await writeFile(`${directory}/index.html`, html);
   }
@@ -106,7 +100,7 @@ try {
   );
   await writeFile(
     "dist/sitemap.xml",
-    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${origin ? routes.map((path) => `<url><loc>${origin}${path}</loc></url>`).join("") : ""}</urlset>`,
+    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${origin ? [...new Set(routes.map(canonicalPath))].map((path) => `<url><loc>${origin}${path}</loc></url>`).join("") : ""}</urlset>`,
   );
   await writeFile("dist/.nojekyll", "");
   console.log(

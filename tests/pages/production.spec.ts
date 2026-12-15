@@ -123,7 +123,7 @@ test("all clean routes refresh, canonical metadata and public assets resolve", a
     await expect(page.locator("h1")).toBeVisible();
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       "href",
-      `https://kiratveersinghralhan-hue.github.io/Webora/${route}`,
+      `https://kiratveersinghralhan-hue.github.io/Webora/${route}/`,
     );
     expect(
       await page.evaluate(
@@ -152,7 +152,7 @@ test("all clean routes refresh, canonical metadata and public assets resolve", a
   }
   const sitemap = await (await request.get(url("sitemap.xml"))).text();
   expect(sitemap).toContain(
-    "https://kiratveersinghralhan-hue.github.io/Webora/work/veyrath",
+    "https://kiratveersinghralhan-hue.github.io/Webora/work/veyrath/",
   );
   expect(sitemap).not.toMatch(/localhost|127\.0\.0\.1/);
 });

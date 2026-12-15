@@ -11,6 +11,7 @@ export default tseslint.config(
       "test-results",
       "playwright-report",
       "supabase/functions",
+      "video-output/**",
     ],
   },
   js.configs.recommended,

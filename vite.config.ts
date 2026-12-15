@@ -24,6 +24,7 @@ export default defineConfig(({ mode }) => {
                 "/services",
                 "/studio",
                 "/start-project",
+                "/memory-gifts",
                 "/diwali-gifts",
                 "/privacy",
                 "/work/form-and-field",

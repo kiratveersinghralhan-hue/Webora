@@ -38,9 +38,10 @@ export function Layout() {
   const reduced = useReducedMotion();
   // Festive presentation belongs to the gift route alone; every other page
   // wears the evergreen studio shell. Visual only: routing is untouched.
-  const giftRoute =
-    location.pathname === diwaliEdition.route ||
-    location.pathname.startsWith(`${diwaliEdition.route}/`);
+  const giftRoute = [diwaliEdition.route, "/diwali-gifts"].some(
+    (route) =>
+      location.pathname === route || location.pathname.startsWith(`${route}/`),
+  );
   usePageMotion();
   useEffect(() => {
     if (open) {

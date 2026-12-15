@@ -330,7 +330,7 @@ function LegacyProjects({ archive = false }: { archive?: boolean }) {
           </summary>
           <div className="archive-list">
             {projects
-              .filter((p) => !p.featured)
+              .filter((p) => p.status === "CONCEPT")
               .map((project) => (
                 <Link key={project.slug} to={`/work/${project.slug}`}>
                   <span>{project.name}</span>

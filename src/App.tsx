@@ -3,7 +3,8 @@ import { lazy, Suspense, useEffect } from "react";
 import { Layout } from "./layouts/Layout";
 import Home from "./pages/Home";
 import NotFound from "./pages/NotFound";
-import { metadata } from "./data/seo";
+import DiwaliGifts from "./pages/DiwaliGifts";
+import { canonicalPath, metadata } from "./data/seo";
 
 const Work = lazy(() => import("./pages/Work"));
 const CaseStudy = lazy(() => import("./pages/CaseStudy"));
@@ -11,7 +12,7 @@ const Services = lazy(() => import("./pages/Services"));
 const Studio = lazy(() => import("./pages/Studio"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const StartProject = lazy(() => import("./pages/StartProject"));
-const DiwaliGifts = lazy(() => import("./pages/DiwaliGifts"));
+// DiwaliGifts is imported synchronously so its prerendered HTML is readable without JavaScript.
 const page = (content: React.ReactNode) => (
   <Suspense
     fallback={
@@ -55,7 +56,7 @@ export function App() {
         canonical.rel = "canonical";
         document.head.appendChild(canonical);
       }
-      canonical.href = `${origin.replace(/\/$/, "")}${route}`;
+      canonical.href = `${origin.replace(/\/$/, "")}${canonicalPath(route)}`;
       document
         .querySelector('meta[property="og:url"]')
         ?.setAttribute("content", canonical.href);
@@ -70,7 +71,8 @@ export function App() {
         <Route path="services" element={page(<Services />)} />
         <Route path="studio" element={page(<Studio />)} />
         <Route path="start-project" element={page(<StartProject />)} />
-        <Route path="diwali-gifts" element={page(<DiwaliGifts />)} />
+        <Route path="memory-gifts" element={<DiwaliGifts />} />
+        <Route path="diwali-gifts" element={<DiwaliGifts />} />
         <Route path="privacy" element={page(<Privacy />)} />
         <Route path="*" element={<NotFound />} />
       </Route>

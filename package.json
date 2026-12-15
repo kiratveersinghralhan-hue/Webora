@@ -10,7 +10,9 @@
     "lint": "eslint .",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "ops:audit": "node scripts/ops/lead-auditor.mjs",
+    "ops:brief": "node scripts/ops/daily-brief.mjs"
   },
   "dependencies": {
     "gsap": "3.15.0",

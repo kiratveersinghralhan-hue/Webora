@@ -2360,3 +2360,149 @@ export function buildEveningDigest({
   lines.push("");
   return lines.join("\n");
 }
+
+/**
+ * Build the Meta Graph API Instagram Audio search/trending endpoint URL.
+ */
+export function buildIgAudioQueryUrl({
+  version = "v26.0",
+  igUserId = "",
+  accessToken = "",
+  query = "",
+  audioType = "TRENDING",
+} = {}) {
+  const cleanVersion = String(version || "v26.0").trim();
+  const params = new URLSearchParams();
+  if (igUserId) params.set("user_id", String(igUserId).trim());
+  if (accessToken) params.set("access_token", String(accessToken).trim());
+  if (query && String(query).trim()) {
+    params.set("q", String(query).trim());
+  } else if (audioType) {
+    params.set("type", String(audioType).trim());
+  }
+  return `https://graph.facebook.com/${encodeURIComponent(cleanVersion)}/ig_audio?${params.toString()}`;
+}
+
+/**
+ * Build the payload for creating a resumable Instagram Reel media container,
+ * optionally attaching an authorized audio_id and Trial Reel params.
+ */
+export function buildIgReelContainerPayload({
+  caption = "",
+  shareToFeed = true,
+  audioId = "",
+  isTrial = false,
+  graduationStrategy = "MANUAL",
+} = {}) {
+  const payload = {
+    media_type: "REELS",
+    upload_type: "resumable",
+    caption: String(caption ?? ""),
+    share_to_feed: Boolean(shareToFeed),
+  };
+  if (audioId && String(audioId).trim()) {
+    payload.audio_id = String(audioId).trim();
+  }
+  if (isTrial) {
+    payload.trial_params = {
+      graduation_strategy: String(graduationStrategy || "MANUAL").trim(),
+    };
+  }
+  return payload;
+}
+
+/**
+ * Build YouTube Data API v3 Shorts metadata ensuring #Shorts tagging and
+ * safe draft defaults (forcing privacyStatus="private" when publishAt is set).
+ */
+export function buildYoutubeShortMetadata({
+  title = "Webora Short",
+  description = "",
+  tags = [],
+  privacyStatus = "private",
+  publishAt = "",
+} = {}) {
+  const cleanTitleBase = String(title || "Webora Short").trim();
+  const hasShortsInTitle = /#shorts\b/i.test(cleanTitleBase);
+  const fullTitle = hasShortsInTitle
+    ? cleanTitleBase.slice(0, 100)
+    : `${cleanTitleBase.slice(0, 91)} #Shorts`;
+
+  const cleanDesc = String(description ?? "").trim();
+  const fullDesc = /#shorts\b/i.test(cleanDesc)
+    ? cleanDesc
+    : cleanDesc
+      ? `${cleanDesc}\n\n#Shorts`
+      : "#Shorts";
+
+  const allowedPrivacy = new Set(["private", "unlisted", "public"]);
+  const normalizedPrivacy = allowedPrivacy.has(String(privacyStatus).toLowerCase())
+    ? String(privacyStatus).toLowerCase()
+    : "private";
+  const cleanPublishAt = String(publishAt ?? "").trim();
+  const resolvedPrivacy = cleanPublishAt ? "private" : normalizedPrivacy;
+
+  const normalizedTags = Array.isArray(tags)
+    ? [...new Set([...tags.map((t) => String(t).trim()).filter(Boolean), "Shorts"])]
+    : ["Shorts"];
+
+  return {
+    snippet: {
+      title: fullTitle,
+      description: fullDesc,
+      tags: normalizedTags,
+      categoryId: "28",
+    },
+    status: {
+      privacyStatus: resolvedPrivacy,
+      selfDeclaredMadeForKids: false,
+      ...(cleanPublishAt ? { publishAt: cleanPublishAt } : {}),
+    },
+  };
+}
+
+/**
+ * Return safe boolean presence hints for social/storage credentials — NEVER echoes secret values.
+ */
+export function formatMetaTokenHint(env = {}) {
+  const graphVersion = String(env.META_GRAPH_VERSION || "v26.0").trim();
+  const hasIgUserId = Boolean(
+    (env.META_IG_USER_ID || env.IG_USER_ID || "").trim(),
+  );
+  const hasMetaPageId = Boolean(String(env.META_PAGE_ID || "").trim());
+  const hasMetaToken = Boolean(
+    (env.META_PAGE_ACCESS_TOKEN || env.META_GRAPH_ACCESS_TOKEN || "").trim(),
+  );
+  const hasSupabaseStorage = Boolean(
+    String(env.SUPABASE_URL || "").trim() &&
+      String(env.SUPABASE_SERVICE_ROLE_KEY || "").trim(),
+  );
+  const hasYoutubeOauth = Boolean(
+    String(env.YOUTUBE_ACCESS_TOKEN || "").trim() ||
+      (String(env.YOUTUBE_CLIENT_ID || "").trim() &&
+        String(env.YOUTUBE_CLIENT_SECRET || "").trim() &&
+        String(env.YOUTUBE_REFRESH_TOKEN || "").trim()),
+  );
+
+  return {
+    graphVersion,
+    hasIgUserId,
+    hasMetaPageId,
+    hasMetaToken,
+    hasSupabaseStorage,
+    hasYoutubeOauth,
+  };
+}
+
+/**
+ * Map a local PNG carousel slide path to its converted JPEG output path.
+ */
+export function resolveJpegCarouselOutputPath(inputPath) {
+  const clean = String(inputPath ?? "").trim();
+  if (!clean || !/\.(png|jpe?g|webp)$/i.test(clean)) {
+    throw new Error(
+      `Invalid carousel image path "${clean}". Expected .png, .jpg, .jpeg, or .webp.`,
+    );
+  }
+  return clean.replace(/\.(png|jpe?g|webp)$/i, ".jpg");
+}

@@ -109,12 +109,13 @@ async function main() {
   }
 
   const offlineSample = hasFlag("--offline-sample");
+  const livePublish = hasFlag("--live-publish") && !offlineSample;
   const inputCsv = getArg("--input", "");
   await mkdir(REPORTS_DIR, { recursive: true });
   const env = loadLocalEnv(path.join(REPO_ROOT, ".env.local"));
 
   console.log(
-    `=== WEBORA DAILY ROUTINE [${mode.toUpperCase()}] · ${dateStr}${offlineSample ? " · OFFLINE_SAMPLE" : ""} ===`,
+    `=== WEBORA DAILY ROUTINE [${mode.toUpperCase()}] · ${dateStr}${offlineSample ? " · OFFLINE_SAMPLE" : ""}${livePublish ? " · LIVE_PUBLISH" : ""} ===`,
   );
 
   if (mode === "morning") {
@@ -129,7 +130,11 @@ async function main() {
       "lead-auditor.mjs",
       !offlineSample && inputCsv ? ["--input", inputCsv] : [],
     );
-    runOpsScript("social-publisher.mjs", ["--date", dateStr, "--dry-run"]);
+    runOpsScript("social-publisher.mjs", [
+      "--date",
+      dateStr,
+      livePublish ? "--live" : "--dry-run",
+    ]);
     runOpsScript("daily-brief.mjs", ["--date", dateStr]);
   } else if (mode === "evening") {
     runOpsScript("daily-brief.mjs", ["--date", dateStr]);

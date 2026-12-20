@@ -255,3 +255,59 @@ export function buildEveningDigest(params: {
   redditQueue?: RedditQueueItem[];
   auditLogEntries?: AuditLogEntry[];
 }): string;
+
+export function buildIgAudioQueryUrl(params?: {
+  version?: string;
+  igUserId?: string;
+  accessToken?: string;
+  query?: string;
+  audioType?: string;
+}): string;
+
+export function buildIgReelContainerPayload(params?: {
+  caption?: string;
+  shareToFeed?: boolean;
+  audioId?: string;
+  isTrial?: boolean;
+  graduationStrategy?: string;
+}): {
+  media_type: "REELS";
+  upload_type: "resumable";
+  caption: string;
+  share_to_feed: boolean;
+  audio_id?: string;
+  trial_params?: { graduation_strategy: string };
+};
+
+export function buildYoutubeShortMetadata(params?: {
+  title?: string;
+  description?: string;
+  tags?: string[];
+  privacyStatus?: "private" | "unlisted" | "public" | string;
+  publishAt?: string;
+}): {
+  snippet: {
+    title: string;
+    description: string;
+    tags: string[];
+    categoryId: string;
+  };
+  status: {
+    privacyStatus: string;
+    selfDeclaredMadeForKids: boolean;
+    publishAt?: string;
+  };
+};
+
+export function formatMetaTokenHint(
+  env?: Record<string, string | undefined>,
+): {
+  graphVersion: string;
+  hasIgUserId: boolean;
+  hasMetaPageId: boolean;
+  hasMetaToken: boolean;
+  hasSupabaseStorage: boolean;
+  hasYoutubeOauth: boolean;
+};
+
+export function resolveJpegCarouselOutputPath(inputPath: string): string;

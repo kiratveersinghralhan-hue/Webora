@@ -38,15 +38,18 @@ Documented keys in `.env.local.example`:
 ```ini
 VITE_FORMSPREE_FORM_ID=
 
-# Optional: Supabase Central CRM & Operations Sync
+# Optional: Supabase Central CRM & Storage (Carousel JPEGs)
 SUPABASE_URL=
 SUPABASE_SERVICE_ROLE_KEY=
+SUPABASE_MEDIA_BUCKET=webora-media
 
-# Optional: Meta Graph API (Instagram Reels / Carousels)
+# Optional: Meta Graph API (Instagram Reels / Carousels & Facebook Reels)
+META_GRAPH_VERSION=v26.0
+META_PAGE_ID=
 META_PAGE_ACCESS_TOKEN=
 META_IG_USER_ID=
 
-# Optional: YouTube Data API v3 (YouTube Shorts)
+# Optional: YouTube Data API v3 (YouTube Shorts Drafts / Scheduled Uploads)
 YOUTUBE_CLIENT_ID=
 YOUTUBE_CLIENT_SECRET=
 YOUTUBE_REFRESH_TOKEN=
@@ -82,24 +85,25 @@ npm run ops:reddit
 - Skips locked, removed, NSFW, low-intent, and `[For Hire]` vendor self-promotion threads.
 - Drafts genuinely helpful, zero-link educational advice (`human_approved = false`) and writes `../marketing/community/reddit-queue.json` plus `REDDIT-REVIEW-YYYY-MM-DD.md`.
 
-### C. Social Publisher & Scheduler Gate (`npm run ops:publish`)
+### C. Social Publisher & Live Multi-Platform Autopilot (`npm run ops:publish`)
 ```powershell
-# Safe dry-run check for a specific date (default mode is ALWAYS --dry-run)
-npm run ops:publish -- --date 2026-12-20
+# Safe dry-run check across all platforms (default mode is ALWAYS --dry-run)
+npm run ops:publish -- --date 2026-12-21 --platform all --auto-audio --trial --yt-privacy private
 
 # Dry-run check across all 30 calendar days
 npm run ops:publish -- --all
 
-# Live publish execution (ONLY succeeds for rows that pass every human-approval & asset gate)
-npm run ops:publish -- --date 2026-12-20 --execute
+# Live publish (ONLY posts rows with Approved_By_Human = TRUE)
+npm run ops:publish -- --date 2026-12-21 --platform instagram --live --auto-audio --trial
+npm run ops:publish -- --date 2026-12-21 --platform youtube --live --yt-privacy private --publish-at 2026-12-22T12:30:00Z
 ```
-- Evaluates `30-DAY-CONTENT-TRACKER.csv` (and fetches `public.webora_content_queue` rows when Supabase is configured).
-- Blocks execution unless **all four** conditions pass:
-  1. `Approved_By_Human === "TRUE"`
-  2. `Status` is `APPROVED` or `SCHEDULED`
-  3. Local media file exists on disk at `Asset_Path`
-  4. Platform API credentials (`META_IG_USER_ID` + `META_PAGE_ACCESS_TOKEN`, or `YOUTUBE_CLIENT_ID` + `YOUTUBE_CLIENT_SECRET` + `YOUTUBE_REFRESH_TOKEN`) are configured (legacy `IG_USER_ID`, `META_GRAPH_ACCESS_TOKEN`, and `YOUTUBE_ACCESS_TOKEN` env names remain supported as fallbacks)
-- Appends every gate evaluation to `../marketing/reports/ops-audit-log.jsonl` (and `public.webora_ops_logs` when Supabase is active).
+- **Instagram Reels (`META_GRAPH_VERSION`, default `v26.0`):** Direct resumable binary upload (`upload_type=resumable` → `rupload.facebook.com/ig-api-upload/`) with `content_publishing_limit` quota check, container polling (`FINISHED`, max 120s), optional `--auto-audio` (`GET /ig_audio`, graceful fallback to baked audio), and optional `--trial` (`trial_params`).
+- **Instagram Carousels:** Auto-converts `slide-*.png` → optimized `.jpg` (via `resolveFfmpegPath()` or Playwright fallback), uploads to public Supabase Storage (`SUPABASE_MEDIA_BUCKET`, default `webora-media`), and publishes `media_type=CAROUSEL`.
+- **Facebook Page Reels:** `POST /{META_PAGE_ID}/video_reels` (`start` → `rupload.facebook.com/video-upload/` → `finish`).
+- **YouTube Shorts:** OAuth refresh-token resumable upload auto-appending `#Shorts`, defaulting to `--yt-privacy private` (safe Studio draft) or scheduled via `--publish-at <ISO8601>` (automatically enforces `private`).
+- **Background Audio Baking:** Run `npm run ops:media -- --music path\to\track.mp3` to mix royalty-free audio (`-af volume=0.22`, `-shortest`, AAC `128k`) into `reel-01-60min-preview.mp4`.
+- **1-Time Auth Setup:** Generate a long-lived Meta Page token (permissions: `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`) and a Google OAuth refresh token (`youtube.upload` scope) and place them inside ignored `.env.local` (never commit!).
+- **Calendar Write-Back:** Live publishes update `Status=PUBLISHED` + `Published_URL` in `30-DAY-CONTENT-TRACKER.csv` and log sanitized entries to `ops-audit-log.jsonl` (zero tokens logged).
 
 ### D. Commercial Proposal & Scope Generator (`npm run ops:propose`)
 ```powershell

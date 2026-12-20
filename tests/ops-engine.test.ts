@@ -18,6 +18,11 @@ import {
   buildOpsDashboardHtml,
   buildOnboardingDocuments,
   buildEveningDigest,
+  buildIgAudioQueryUrl,
+  buildIgReelContainerPayload,
+  buildYoutubeShortMetadata,
+  formatMetaTokenHint,
+  resolveJpegCarouselOutputPath,
 } from "../scripts/ops/ops-core.mjs";
 import { resolveFfmpegPath } from "../scripts/ops/media-renderer.mjs";
 import {
@@ -816,5 +821,93 @@ describe("ops-core: HTTP fallback auditor, exact metric drafts, and dual phone|e
     expect(html).toContain("mailto:thehairlounge2025@gmail.com?");
     expect(html).toContain("Open WhatsApp &nearr;");
     expect(html).toContain("Open Email &nearr;");
+  });
+});
+
+describe("ops-core: social publisher request builders and safety helpers", () => {
+  it("builds Meta IG Audio API URLs for trending and keyword searches", () => {
+    const trending = buildIgAudioQueryUrl({
+      version: "v26.0",
+      igUserId: "17841400000",
+      accessToken: "placeholder-val",
+    });
+    expect(trending).toContain("https://graph.facebook.com/v26.0/ig_audio?");
+    expect(trending).toContain("user_id=17841400000");
+    expect(trending).toContain("type=TRENDING");
+
+    const searched = buildIgAudioQueryUrl({
+      version: "v26.0",
+      igUserId: "17841400000",
+      accessToken: "placeholder-val",
+      query: "minimal lo-fi",
+    });
+    expect(searched).toContain("q=minimal+lo-fi");
+  });
+
+  it("builds resumable IG Reel container payloads for standard, audio_id, and Trial Reel modes", () => {
+    const standard = buildIgReelContainerPayload({ caption: "Launch Reel" });
+    expect(standard).toEqual({
+      media_type: "REELS",
+      upload_type: "resumable",
+      caption: "Launch Reel",
+      share_to_feed: true,
+    });
+
+    const withAudioAndTrial = buildIgReelContainerPayload({
+      caption: "Trial Test",
+      shareToFeed: false,
+      audioId: "99887766",
+      isTrial: true,
+      graduationStrategy: "MANUAL",
+    });
+    expect(withAudioAndTrial.audio_id).toBe("99887766");
+    expect(withAudioAndTrial.share_to_feed).toBe(false);
+    expect(withAudioAndTrial.trial_params).toEqual({
+      graduation_strategy: "MANUAL",
+    });
+  });
+
+  it("builds safe YouTube Shorts metadata auto-appending #Shorts and enforcing private when publishAt is set", () => {
+    const draft = buildYoutubeShortMetadata({
+      title: "60-Minute Website Preview",
+      description: "Live preview before you commit.",
+      privacyStatus: "private",
+    });
+    expect(draft.snippet.title).toContain("#Shorts");
+    expect(draft.snippet.description).toContain("#Shorts");
+    expect(draft.status.privacyStatus).toBe("private");
+
+    const scheduled = buildYoutubeShortMetadata({
+      title: "Already #Shorts Tagged",
+      description: "Check webora.design",
+      privacyStatus: "public",
+      publishAt: "2026-12-22T12:30:00Z",
+    });
+    expect(scheduled.snippet.title).toBe("Already #Shorts Tagged");
+    expect(scheduled.status.privacyStatus).toBe("private");
+    expect(scheduled.status.publishAt).toBe("2026-12-22T12:30:00Z");
+  });
+
+  it("reports boolean credential presence without echoing secret values and validates carousel JPEG paths", () => {
+    const hints = formatMetaTokenHint({
+      META_GRAPH_VERSION: "v26.0",
+      META_IG_USER_ID: "12345",
+      META_PAGE_ID: "67890",
+      META_PAGE_ACCESS_TOKEN: "demo-value-never-printed",
+    });
+    expect(hints).toEqual({
+      graphVersion: "v26.0",
+      hasIgUserId: true,
+      hasMetaPageId: true,
+      hasMetaToken: true,
+      hasSupabaseStorage: false,
+      hasYoutubeOauth: false,
+    });
+    expect(JSON.stringify(hints)).not.toContain("demo-value-never-printed");
+
+    expect(
+      resolveJpegCarouselOutputPath("D:/marketing/carousels/slide-01.png"),
+    ).toBe("D:/marketing/carousels/slide-01.jpg");
+    expect(() => resolveJpegCarouselOutputPath("D:/marketing/notes.txt")).toThrow();
   });
 });

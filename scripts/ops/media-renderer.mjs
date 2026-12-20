@@ -862,7 +862,14 @@ Scene 4 (12–16s): Real build two: Harvester Parts — a fast B2B catalogue rep
 Scene 5 (16–20s): Ten-minute brief, live preview in under sixty minutes, and same-day launch for standard sites.
 Scene 6 (20–24s): Want to see yours rebuilt? DM "PREVIEW" with your link or message us on WhatsApp at +91 98148 00017.`;
 
-function stitchReelWithFfmpeg(ffmpegBin) {
+function getArg(flag, fallback) {
+  const index = process.argv.indexOf(flag);
+  return index !== -1 && process.argv[index + 1]
+    ? process.argv[index + 1]
+    : fallback;
+}
+
+function stitchReelWithFfmpeg(ffmpegBin, musicPath = "") {
   const inputs = [];
   for (let i = 1; i <= 6; i++) {
     const framePath = path.join(
@@ -886,16 +893,19 @@ function stitchReelWithFfmpeg(ffmpegBin) {
     "[x4][v5]xfade=transition=fade:duration=0.5:offset=20[outv]",
   );
 
+  const hasMusic = Boolean(musicPath && existsSync(musicPath));
   const encoders = ["libx264", "h264_mf", "h264_nvenc", "mpeg4"];
   let lastStderr = "";
   for (const encoder of encoders) {
     const args = [
       "-y",
       ...inputs,
+      ...(hasMusic ? ["-stream_loop", "-1", "-i", musicPath] : []),
       "-filter_complex",
       filterParts.join(";"),
       "-map",
       "[outv]",
+      ...(hasMusic ? ["-map", "6:a", "-af", "volume=0.22", "-c:a", "aac", "-b:a", "128k", "-shortest"] : []),
       "-c:v",
       encoder,
       "-pix_fmt",
@@ -1007,8 +1017,13 @@ async function main() {
     return;
   }
 
-  console.log(`FFMPEG_BIN: ${ffmpegBin}`);
-  const stitched = stitchReelWithFfmpeg(ffmpegBin);
+  const musicArg = getArg("--music", "");
+  const musicPath = musicArg ? path.resolve(musicArg) : "";
+  if (musicPath && !existsSync(musicPath)) {
+    console.warn(`MUSIC_WARNING: File not found (${musicPath}); proceeding without background audio.`);
+  }
+  console.log(`FFMPEG_BIN: ${ffmpegBin}${musicPath && existsSync(musicPath) ? ` · MUSIC: ${musicPath}` : ""}`);
+  const stitched = stitchReelWithFfmpeg(ffmpegBin, musicPath);
   if (stitched.ok) {
     const mp4Info = await stat(REEL_MP4_PATH);
     console.log(

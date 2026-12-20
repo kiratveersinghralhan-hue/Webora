@@ -9,16 +9,20 @@
     2. WeboraEveningRoutine (20:30 daily) -> npm run ops:routine -- --mode evening
 
   SAFETY GUARANTEE: Both routines strictly enforce human_approved = false
-  defaults and dry-run social gates. Zero outbound messages, comments, or posts
-  are ever sent without explicit founder approval.
+  defaults and dry-run social gates by default. Zero outbound messages,
+  comments, or posts are ever sent without explicit founder approval.
+  Passing -EnableLivePublish is strictly opt-in once .env.local is populated
+  and rows are marked Approved_By_Human = TRUE.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\scripts\ops\install-schedule.ps1
+  powershell -ExecutionPolicy Bypass -File .\scripts\ops\install-schedule.ps1 -EnableLivePublish
   powershell -ExecutionPolicy Bypass -File .\scripts\ops\install-schedule.ps1 -Uninstall
 #>
 
 param(
   [switch]$Uninstall,
+  [switch]$EnableLivePublish,
   [string]$RepoPath = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 )
 
@@ -46,6 +50,7 @@ $Settings = New-ScheduledTaskSettingsSet `
   -DontStopIfGoingOnBatteries `
   -StartWhenAvailable
 
+$DayArg = if ($EnableLivePublish) { "run ops:routine -- --mode day --live-publish" } else { "run ops:routine -- --mode day" }
 $MorningAction = New-ScheduledTaskAction `
   -Execute $NpmCmd `
   -Argument "run ops:routine -- --mode morning" `
@@ -77,3 +82,4 @@ Register-ScheduledTask `
 Write-Host "Installed Windows Scheduled Tasks for repo: $RepoPath"
 Write-Host "  - $MorningTaskName (Daily at 09:00)"
 Write-Host "  - $EveningTaskName (Daily at 20:30)"
+Write-Host "  - Daytime routine command (manual/optional): npm $DayArg"

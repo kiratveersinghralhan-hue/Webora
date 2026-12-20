@@ -21,6 +21,183 @@ const REEL_MP4_PATH = path.join(
   "reels",
   "reel-01-60min-preview.mp4",
 );
+const REEL_WITH_INTRO_MP4_PATH = path.join(
+  MARKETING_ROOT,
+  "reels",
+  "reel-01-60min-preview-with-intro.mp4",
+);
+export const DEFAULT_INTRO_PATH =
+  "D:\\Development\\Webora\\marketing\\brand-assets\\webora-intro.mp4";
+
+/**
+ * Parse intro CLI options (--intro <path>, --no-intro, --intro-position start|end)
+ * with graceful fallback when the intro file does not exist on disk.
+ */
+export function resolveIntroOptions(
+  argv = [],
+  { defaultIntroPath = DEFAULT_INTRO_PATH, fileExists = existsSync } = {},
+) {
+  if (argv.includes("--no-intro")) {
+    return {
+      enabled: false,
+      introPath: "",
+      position: "start",
+      missingReason: "disabled_by_flag",
+    };
+  }
+
+  const posIdx = argv.indexOf("--intro-position");
+  const rawPosition =
+    posIdx !== -1 && argv[posIdx + 1]
+      ? String(argv[posIdx + 1]).trim().toLowerCase()
+      : "start";
+  if (rawPosition !== "start" && rawPosition !== "end") {
+    throw new Error(
+      `Invalid --intro-position "${rawPosition}". Expected "start" or "end".`,
+    );
+  }
+
+  const introIdx = argv.indexOf("--intro");
+  const rawIntro =
+    introIdx !== -1 && argv[introIdx + 1]
+      ? path.resolve(String(argv[introIdx + 1]).trim())
+      : defaultIntroPath;
+
+  if (!fileExists(rawIntro)) {
+    return {
+      enabled: false,
+      introPath: rawIntro,
+      position: rawPosition,
+      missingReason: `intro_not_found:${rawIntro}`,
+    };
+  }
+
+  return {
+    enabled: true,
+    introPath: rawIntro,
+    position: rawPosition,
+    missingReason: "",
+  };
+}
+
+function mediaHasAudioStream(ffmpegBin, filePath) {
+  try {
+    execFileSync(ffmpegBin, ["-hide_banner", "-i", filePath], {
+      stdio: ["ignore", "pipe", "pipe"],
+      encoding: "utf8",
+    });
+    return false;
+  } catch (error) {
+    const stderr =
+      error && typeof error === "object" && "stderr" in error
+        ? String(error.stderr)
+        : "";
+    return /Stream #\d+:\d+.*Audio:/i.test(stderr);
+  }
+}
+
+function concatIntroWithReel(
+  ffmpegBin,
+  { introPath, bodyPath, outputPath, position = "start" },
+) {
+  const introHasAudio = mediaHasAudioStream(ffmpegBin, introPath);
+  const bodyHasAudio = mediaHasAudioStream(ffmpegBin, bodyPath);
+
+  const inputs = ["-i", introPath, "-i", bodyPath];
+  const filterParts = [
+    "[0:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p,setsar=1[v_intro]",
+    "[1:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p,setsar=1[v_body]",
+  ];
+
+  let nextInputIdx = 2;
+  if (introHasAudio) {
+    filterParts.push(
+      "[0:a]aresample=48000,aformat=channel_layouts=stereo[a_intro]",
+    );
+  } else {
+    inputs.push(
+      "-f",
+      "lavfi",
+      "-t",
+      "10",
+      "-i",
+      "anullsrc=channel_layout=stereo:sample_rate=48000",
+    );
+    filterParts.push(
+      `[${nextInputIdx}:a]aresample=48000,aformat=channel_layouts=stereo[a_intro]`,
+    );
+    nextInputIdx++;
+  }
+
+  if (bodyHasAudio) {
+    filterParts.push(
+      "[1:a]aresample=48000,aformat=channel_layouts=stereo[a_body]",
+    );
+  } else {
+    inputs.push(
+      "-f",
+      "lavfi",
+      "-t",
+      "24.5",
+      "-i",
+      "anullsrc=channel_layout=stereo:sample_rate=48000",
+    );
+    filterParts.push(
+      `[${nextInputIdx}:a]aresample=48000,aformat=channel_layouts=stereo[a_body]`,
+    );
+  }
+
+  filterParts.push(
+    position === "end"
+      ? "[v_body][a_body][v_intro][a_intro]concat=n=2:v=1:a=1[outv][outa]"
+      : "[v_intro][a_intro][v_body][a_body]concat=n=2:v=1:a=1[outv][outa]",
+  );
+
+  const encoders = ["libx264", "h264_mf", "h264_nvenc", "mpeg4"];
+  let lastStderr = "";
+  for (const encoder of encoders) {
+    const args = [
+      "-y",
+      ...inputs,
+      "-filter_complex",
+      filterParts.join(";"),
+      "-map",
+      "[outv]",
+      "-map",
+      "[outa]",
+      "-c:v",
+      encoder,
+      "-pix_fmt",
+      "yuv420p",
+      ...(encoder === "mpeg4" ? ["-q:v", "4"] : []),
+      "-r",
+      "30",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "128k",
+      "-ar",
+      "48000",
+      "-ac",
+      "2",
+      "-movflags",
+      "+faststart",
+      outputPath,
+    ];
+    try {
+      execFileSync(ffmpegBin, args, { stdio: ["ignore", "pipe", "pipe"] });
+      return { ok: true, encoder, stderr: "" };
+    } catch (error) {
+      lastStderr =
+        error && typeof error === "object" && "stderr" in error
+          ? String(error.stderr)
+          : error instanceof Error
+            ? error.message
+            : String(error);
+    }
+  }
+  return { ok: false, encoder: "", stderr: lastStderr };
+}
 
 async function toDataUri(filePath, mimeType) {
   const bytes = await readFile(filePath);
@@ -1029,6 +1206,26 @@ async function main() {
     console.log(
       `FFMPEG_STATUS: OK (encoder=${stitched.encoder}) — MP4 rendered: ${REEL_MP4_PATH} (1080x1920, ${mp4Info.size} bytes)`,
     );
+
+    const introOpts = resolveIntroOptions(process.argv.slice(2));
+    if (introOpts.enabled) {
+      const merged = concatIntroWithReel(ffmpegBin, {
+        introPath: introOpts.introPath,
+        bodyPath: REEL_MP4_PATH,
+        outputPath: REEL_WITH_INTRO_MP4_PATH,
+        position: introOpts.position,
+      });
+      if (merged.ok) {
+        const introInfo = await stat(REEL_WITH_INTRO_MP4_PATH);
+        console.log(
+          `INTRO_STATUS: OK (position=${introOpts.position}, encoder=${merged.encoder}) — ${REEL_WITH_INTRO_MP4_PATH} (1080x1920, aac 48kHz, ${introInfo.size} bytes)`,
+        );
+      } else {
+        console.error(`INTRO_STATUS: FAILED — ${merged.stderr}`);
+      }
+    } else {
+      console.log(`INTRO_STATUS: SKIPPED (${introOpts.missingReason})`);
+    }
   } else {
     console.error(`FFMPEG_STATUS: FAILED — ${stitched.stderr}`);
     console.log(

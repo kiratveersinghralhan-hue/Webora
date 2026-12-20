@@ -24,7 +24,11 @@ import {
   formatMetaTokenHint,
   resolveJpegCarouselOutputPath,
 } from "../scripts/ops/ops-core.mjs";
-import { resolveFfmpegPath } from "../scripts/ops/media-renderer.mjs";
+import {
+  DEFAULT_INTRO_PATH,
+  resolveFfmpegPath,
+  resolveIntroOptions,
+} from "../scripts/ops/media-renderer.mjs";
 import {
   PREVIEW_SPECS,
   buildClientPreviewHtml,
@@ -909,5 +913,39 @@ describe("ops-core: social publisher request builders and safety helpers", () =>
       resolveJpegCarouselOutputPath("D:/marketing/carousels/slide-01.png"),
     ).toBe("D:/marketing/carousels/slide-01.jpg");
     expect(() => resolveJpegCarouselOutputPath("D:/marketing/notes.txt")).toThrow();
+  });
+
+  it("parses intro CLI flags and gracefully skips when webora-intro.mp4 is missing", () => {
+    expect(
+      resolveIntroOptions(["--no-intro"], {
+        fileExists: () => true,
+      }),
+    ).toEqual({
+      enabled: false,
+      introPath: "",
+      position: "start",
+      missingReason: "disabled_by_flag",
+    });
+
+    const missing = resolveIntroOptions([], {
+      defaultIntroPath: DEFAULT_INTRO_PATH,
+      fileExists: () => false,
+    });
+    expect(missing.enabled).toBe(false);
+    expect(missing.missingReason).toContain("intro_not_found:");
+
+    const custom = resolveIntroOptions(
+      ["--intro", "D:\\custom\\intro.mp4", "--intro-position", "end"],
+      { fileExists: () => true },
+    );
+    expect(custom.enabled).toBe(true);
+    expect(custom.position).toBe("end");
+    expect(custom.introPath).toContain("intro.mp4");
+
+    expect(() =>
+      resolveIntroOptions(["--intro-position", "middle"], {
+        fileExists: () => true,
+      }),
+    ).toThrow(/Invalid --intro-position/);
   });
 });

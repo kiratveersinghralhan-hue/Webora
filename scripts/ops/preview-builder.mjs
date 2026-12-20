@@ -314,9 +314,229 @@ export const PREVIEW_SPECS = [
       href: "https://wa.me/918728991990?text=Hi%20Teji%20Barber%20team%20%E2%80%94%20I%27d%20like%20to%20book%20a%20slot.",
     },
   },
+  {
+    slug: "dallas-mobile-details",
+    theme: "matte-charcoal-steel",
+    brandName: "Dallas Mobile Details",
+    subtitle: "Mobile Detailing & Ceramic Coating — DFW",
+    tagline: "Showroom-grade mobile detailing, ceramic coating, PPF, paint correction, and window tinting delivered across Dallas, TX & DFW — open daily 7 AM–11 PM.",
+    eyebrow: "DALLAS, TX & DFW · OPEN DAILY 7 AM–11 PM",
+    ctaLabel: "Call (682) 274-6409",
+    ctaHref: "tel:+16822746409",
+    ctaNote: "Direct phone: (682) 274-6409 · Email: contact@dallasmobiledetails.com",
+    secondaryLabel: "Email for Quote",
+    secondaryHref: "mailto:contact@dallasmobiledetails.com?subject=Instant%20Mobile%20Detailing%20Quote",
+    servicesTitle: "Mobile Detailing & Protection",
+    services: [
+      {
+        num: "01",
+        title: "Mobile Detailing · From $149",
+        desc: "Convenient at-home or office exterior and interior detailing brought directly to your driveway across Dallas & DFW.",
+      },
+      {
+        num: "02",
+        title: "Ceramic Coating · From $529",
+        desc: "Hydrophobic surface protection engineered for deep gloss, UV shielding, and easier maintenance.",
+      },
+      {
+        num: "03",
+        title: "Paint Protection Film (PPF)",
+        desc: "Clear self-healing impact barrier protecting front ends and high-wear panels from highway debris.",
+      },
+      {
+        num: "04",
+        title: "Paint Correction & Window Tinting",
+        desc: "Machine polishing to remove swirls and oxidation alongside heat-rejecting automotive window film.",
+      },
+    ],
+    locationsTitle: "Service Area & Hours",
+    locationsIntro: "On-site mobile appointments available seven days a week, 7 AM–11 PM.",
+    locations: [
+      {
+        city: "Dallas, TX & DFW",
+        address: "Mobile unit serving Dallas–Fort Worth · Open daily 7 AM–11 PM",
+        badge: "Mobile Studio",
+      },
+    ],
+    featureBand: {
+      id: "quote",
+      eyebrow: "INSTANT MOBILE QUOTE",
+      title: "Book your driveway slot in Dallas & DFW.",
+      desc: "Call (682) 274-6409 or email contact@dallasmobiledetails.com with your vehicle type and preferred service to lock in a same-day or weekend time slot.",
+      ctaLabel: "Request Quote by Email",
+      ctaHref: "mailto:contact@dallasmobiledetails.com?subject=Mobile%20Detailing%20Quote%20Request",
+    },
+    stickyMobileCta: {
+      label: "Call Dallas Mobile Details · (682) 274-6409",
+      href: "tel:+16822746409",
+    },
+  },
+  {
+    slug: "finedetailing-scottsdale",
+    theme: "desert-slate-bronze",
+    brandName: "FineDetailing",
+    subtitle: "Luxury Ceramic, PPF & Paint Restoration — Scottsdale",
+    tagline: "15+ years of precision automotive ceramic coating, PPF, window tint, paint restoration, and detailing tailored for Scottsdale, AZ.",
+    eyebrow: "SCOTTSDALE, AZ · 15+ YEARS EXPERIENCE",
+    ctaLabel: "Call 480-332-6654",
+    ctaHref: "tel:+14803326654",
+    ctaNote: "Direct line: 480-332-6654 · Email: finedetailingaz@gmail.com",
+    secondaryLabel: "Email FineDetailing",
+    secondaryHref: "mailto:finedetailingaz@gmail.com?subject=Scottsdale%20Ceramic%20%2F%20PPF%20Enquiry",
+    servicesTitle: "Protection & Restoration",
+    services: [
+      {
+        num: "01",
+        title: "Ceramic Coating · From $899",
+        desc: "Multi-layer desert-ready protection engineered for intense Arizona sun, gloss depth, and chemical resistance.",
+      },
+      {
+        num: "02",
+        title: "Paint Protection Film (PPF)",
+        desc: "Precision-installed clear film shielding paintwork from gravel rash and highway wear.",
+      },
+      {
+        num: "03",
+        title: "Window Tint",
+        desc: "UV and heat-rejection automotive window tint built for year-round comfort in Scottsdale.",
+      },
+      {
+        num: "04",
+        title: "Paint Restoration & Auto Detailing",
+        desc: "Dedicated paint restoration to refine clarity alongside thorough interior and exterior auto detailing.",
+      },
+    ],
+    locationsTitle: "Scottsdale Studio",
+    locationsIntro: "Over 15 years of hands-on vehicle care serving Scottsdale drivers.",
+    locations: [
+      {
+        city: "Scottsdale, AZ",
+        address: "Scottsdale, Arizona · 480-332-6654",
+        badge: "15+ Years",
+      },
+    ],
+    featureBand: {
+      id: "consultation",
+      eyebrow: "BOOK AN INSPECTION",
+      title: "Protect your finish with FineDetailing.",
+      desc: "Reach out directly at 480-332-6654 or finedetailingaz@gmail.com for Ceramic Coating, PPF, Window Tint, or Paint Restoration availability.",
+      ctaLabel: "Email finedetailingaz@gmail.com",
+      ctaHref: "mailto:finedetailingaz@gmail.com?subject=FineDetailing%20Consultation%20Request",
+    },
+    stickyMobileCta: {
+      label: "Call FineDetailing · 480-332-6654",
+      href: "tel:+14803326654",
+    },
+  },
+  {
+    slug: "prestige-ppf",
+    theme: "british-motorsport",
+    brandName: "Prestige PPF",
+    subtitle: "Paint Protection Film & Detailing — UK",
+    tagline: "Specialist Paint Protection Film and surface care across West London, Central London, and Birmingham.",
+    eyebrow: "LONDON & BIRMINGHAM · UK",
+    ctaLabel: "WhatsApp +44 7876 556656",
+    ctaHref: "https://wa.me/447876556656?text=Hi%20Prestige%20PPF%20team%20%E2%80%94%20I%27d%20like%20to%20enquire%20about%20PPF%20availability.",
+    ctaNote: "WhatsApp: +44 7876 556656 · Email: info@prestigeppf.co.uk",
+    secondaryLabel: "View UK Studios",
+    secondaryHref: "#locations",
+    servicesTitle: "PPF & Surface Protection",
+    services: [
+      {
+        num: "01",
+        title: "Full-Body PPF",
+        desc: "Seamless optically clear paint protection film wrapped cleanly across exterior body panels.",
+      },
+      {
+        num: "02",
+        title: "Front-End Protection",
+        desc: "Targeted impact film for bumpers, bonnets, wings, and mirror caps against UK motorway chips.",
+      },
+      {
+        num: "03",
+        title: "Stealth / Satin Finishes",
+        desc: "Transform factory gloss paint into a refined satin finish with durable self-healing protection.",
+      },
+      {
+        num: "04",
+        title: "Surface Preparation & Detailing",
+        desc: "Controlled decontamination and machine finishing before film application for crisp edge clarity.",
+      },
+    ],
+    locationsTitle: "Three UK Studio Locations",
+    locationsIntro: "Select your preferred studio in London or Birmingham before booking on WhatsApp.",
+    locations: [
+      {
+        city: "West London",
+        address: "Hounslow TW3 4BE",
+        badge: "Flagship",
+      },
+      {
+        city: "Central London",
+        address: "259 Old Marylebone Rd NW1 5RA",
+        badge: "Studio",
+      },
+      {
+        city: "Birmingham",
+        address: "Sutton Coldfield B76 1AH",
+        badge: "Studio",
+      },
+    ],
+    featureBand: {
+      id: "enquire",
+      eyebrow: "BOOK YOUR STUDIO CONSULTATION",
+      title: "Speak directly with Prestige PPF.",
+      desc: "Message +44 7876 556656 on WhatsApp or email info@prestigeppf.co.uk with your vehicle model and preferred studio location.",
+      ctaLabel: "Email info@prestigeppf.co.uk",
+      ctaHref: "mailto:info@prestigeppf.co.uk?subject=Prestige%20PPF%20Booking%20Enquiry",
+    },
+    stickyMobileCta: {
+      label: "WhatsApp Prestige PPF · +44 7876 556656",
+      href: "https://wa.me/447876556656?text=Hi%20Prestige%20PPF%20team%20%E2%80%94%20I%27d%20like%20to%20request%20a%20PPF%20quote.",
+    },
+  },
 ];
 
 function themeTokens(theme) {
+  if (theme === "matte-charcoal-steel") {
+    return {
+      bg: "#111317",
+      surface: "#1a1e25",
+      surfaceAlt: "#232934",
+      ink: "#f1f5f9",
+      muted: "#a8b3c2",
+      accent: "#3b82f6",
+      accentText: "#ffffff",
+      signal: "#60a5fa",
+      rule: "rgba(241,245,249,0.14)",
+    };
+  }
+  if (theme === "desert-slate-bronze") {
+    return {
+      bg: "#171614",
+      surface: "#211f1c",
+      surfaceAlt: "#2c2924",
+      ink: "#f4efe6",
+      muted: "#b8ae9e",
+      accent: "#c89b6e",
+      accentText: "#171614",
+      signal: "#d8ae82",
+      rule: "rgba(244,239,230,0.14)",
+    };
+  }
+  if (theme === "british-motorsport") {
+    return {
+      bg: "#0e1013",
+      surface: "#171a1f",
+      surfaceAlt: "#21262d",
+      ink: "#f3f4f6",
+      muted: "#adb5c0",
+      accent: "#e5e7eb",
+      accentText: "#0e1013",
+      signal: "#d94528",
+      rule: "rgba(229,231,235,0.15)",
+    };
+  }
   if (theme === "charcoal-ivory-editorial") {
     return {
       bg: "#161513",

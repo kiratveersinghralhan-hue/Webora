@@ -1254,6 +1254,24 @@ export function extractEmailAddress(contactStr) {
 }
 
 /**
+ * Extract international E.164 digits from an explicit +<country> phone string
+ * when not matched as an Indian mobile number (e.g., +44 7876 556656 -> 447876556656).
+ */
+function extractInternationalPhoneDigits(contactStr) {
+  const parts = String(contactStr ?? "").split(/[|,;/]/);
+  for (const part of parts) {
+    if (part.includes("@")) continue;
+    const trimmed = part.trim();
+    if (!trimmed.startsWith("+")) continue;
+    const digits = trimmed.replace(/\D/g, "");
+    if (digits.length >= 10 && digits.length <= 15) {
+      return digits;
+    }
+  }
+  return "";
+}
+
+/**
  * Build pre-filled 1-click WhatsApp, mailto, and local mark-sent helper links for a lead.
  */
 export function buildOutreachLinks(lead = {}) {
@@ -1262,7 +1280,9 @@ export function buildOutreachLinks(lead = {}) {
   const business = String(lead.business_name ?? "Website Enquiry").trim();
   const domain = normalizeDomain(lead.website_url) || String(lead.normalized_domain ?? "").trim();
 
-  const phoneDigits = extractIndianPhoneDigits(contact);
+  const phoneDigits =
+    extractIndianPhoneDigits(contact) ||
+    extractInternationalPhoneDigits(contact);
   const email = extractEmailAddress(contact);
 
   const whatsappUrl = phoneDigits

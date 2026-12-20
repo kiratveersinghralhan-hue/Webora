@@ -59,6 +59,7 @@ export interface CrmLead extends ProspectInput, LeadScoreResult {
   pipeline_stage?: string;
   next_followup_at?: string | null;
   source?: string;
+  audit_mode?: string;
   human_approved?: boolean;
   notes?: string;
 }

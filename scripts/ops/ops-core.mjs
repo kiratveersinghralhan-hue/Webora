@@ -411,22 +411,52 @@ export function scoreLead(signals, prospect = {}) {
         hasWebsiteUrl && signals.reachable,
       );
 
-  let draftObservation;
-  if (placeholderMatches.length > 0) {
-    draftObservation = `template placeholder text (${placeholderMatches.map((m) => `"${m}"`).join(", ")}) is still visible on the live page`;
-  } else if (isFreeSubdomain) {
-    draftObservation = `your site is currently hosted on a free subdomain (${domain}) rather than your own custom domain`;
-  } else if (problems.length > 0) {
-    draftObservation =
-      problems[0].charAt(0).toLowerCase() + problems[0].slice(1);
-  } else {
-    draftObservation = "an opportunity to sharpen your online enquiry flow";
-  }
+  const isCorporateOutletPage =
+    /\/locate-our-outlets\//i.test(String(prospect.website_url ?? "")) ||
+    domain === "thedetailingmafia.com";
+  const speedSec =
+    Number(signals.latencyMs ?? 0) >= 4000
+      ? (Number(signals.latencyMs) / 1000).toFixed(1)
+      : "";
+  const payloadKb =
+    Number(signals.byteLength ?? 0) >= 500_000
+      ? Math.round(Number(signals.byteLength) / 1024)
+      : 0;
 
-  const draftBody =
-    problems.length > 0
-      ? `Hi ${cleanName} team — I visited your site while reviewing ${prospect.industry || "local"} businesses${prospect.location ? ` in ${prospect.location}` : ""} and noticed ${draftObservation}. At Webora (https://webora.design), we build fast, mobile-first ${recommended_service.toLowerCase()} with clean conversion paths—and after a quick 10-minute brief, we show your first live preview in under 60 minutes. Happy to share two specific fixes if helpful.`
-      : `Hi ${cleanName} team — reviewed your website and liked how cleanly it runs. If you ever plan a seasonal landing page or sharper booking flow, Webora (https://webora.design) delivers a custom live preview in under 60 minutes after a quick brief.`;
+  let draftBody;
+  if (isCorporateOutletPage) {
+    draftBody = `Hi ${cleanName} team — I saw your Patiala outlet is currently linked through a corporate franchise directory page instead of a dedicated local booking page. At Webora (https://webora.design), we build focused local landing pages that turn city searches directly into WhatsApp enquiries. After a quick 10-minute brief, I can show your first live preview in under 60 minutes — want to see a concept?`;
+  } else if (problems.length > 0) {
+    const observations = [];
+    if (placeholderMatches.length > 0) {
+      observations.push(
+        `template placeholder text (${placeholderMatches.map((m) => `"${m}"`).join(", ")}) is visible on the live page`,
+      );
+    }
+    if (isFreeSubdomain) {
+      observations.push(
+        `your site sits on a free temporary subdomain (${domain}) instead of your own custom domain`,
+      );
+    }
+    if (signals.reachable && (!signals.hasTitle || !signals.hasMetaDescription)) {
+      observations.push("your Google meta description is missing");
+    }
+    if (signals.reachable && speedSec) {
+      observations.push(`initial load took ${speedSec}s`);
+    }
+    if (signals.reachable && payloadKb) {
+      observations.push(`initial HTML is ${payloadKb} KB`);
+    }
+    if (observations.length === 0) {
+      observations.push(
+        problems[0].charAt(0).toLowerCase() + problems[0].slice(1),
+      );
+    }
+    const summaryText = observations.slice(0, 2).join(" and ");
+    draftBody = `Hi ${cleanName} team — I checked your website while reviewing ${prospect.industry || "local"} businesses${prospect.location ? ` in ${prospect.location}` : ""} and noticed ${summaryText}. At Webora (https://webora.design), we build fast, mobile-first ${recommended_service.toLowerCase()} engineered for direct WhatsApp and booking enquiries. After a 10-minute brief, we show a live preview in under 60 minutes — happy to share a quick concept if useful.`;
+  } else {
+    draftBody = `Hi ${cleanName} team — reviewed your website and liked how cleanly it runs. If you ever plan a seasonal landing page or sharper booking flow, Webora (https://webora.design) delivers a custom live preview in under 60 minutes after a quick brief.`;
+  }
 
   const outreach_draft = isExample
     ? `[EXAMPLE_DO_NOT_SEND] ${draftBody}`
@@ -488,6 +518,7 @@ export function deduplicateLeads(existingLeads = [], incomingLeads = []) {
         pipeline_stage: incoming.pipeline_stage || defaultStage,
         next_followup_at: incoming.next_followup_at || null,
         source: incoming.source || "WEBSITE_AUDIT",
+        audit_mode: incoming.audit_mode || "",
         outreach_draft: incoming.outreach_draft || "",
         human_approved: false,
         notes: incoming.notes || "",
@@ -509,6 +540,7 @@ export function deduplicateLeads(existingLeads = [], incomingLeads = []) {
         location: incoming.location || prev.location,
         public_contact: incoming.public_contact || prev.public_contact,
         social_profile: incoming.social_profile || prev.social_profile,
+        audit_mode: incoming.audit_mode || prev.audit_mode || "",
         identified_problem:
           incoming.identified_problem || prev.identified_problem,
         recommended_service:
@@ -520,7 +552,9 @@ export function deduplicateLeads(existingLeads = [], incomingLeads = []) {
           ? prev.outreach_draft
           : incoming.outreach_draft || prev.outreach_draft,
         human_approved: Boolean(prev.human_approved),
-        notes: prev.notes || incoming.notes || "",
+        notes: prev.human_approved
+          ? prev.notes || incoming.notes || ""
+          : incoming.notes || prev.notes || "",
       });
     }
   }

@@ -24,6 +24,7 @@ import {
   PREVIEW_SPECS,
   buildClientPreviewHtml,
 } from "../scripts/ops/preview-builder.mjs";
+import { auditWithFallback } from "../scripts/ops/lead-auditor.mjs";
 
 describe("ops-core: domain normalization and CSV round-trip", () => {
   it("normalizes URLs, strips www/paths/queries, and rejects invalid hosts", () => {
@@ -534,7 +535,7 @@ describe("ops-core: subdomain, placeholder detection, contact-page merge, and 1-
     expect(scored.identified_problem).toContain("FREE_SUBDOMAIN");
     expect(scored.recommended_service).toBe("Landing pages");
     expect(scored.lead_score).toBeGreaterThanOrEqual(45);
-    expect(scored.outreach_draft).toContain("free subdomain");
+    expect(scored.outreach_draft).toContain("free temporary subdomain");
   });
 
   it("detects leaked template placeholder names while ignoring script blocks", () => {
@@ -710,5 +711,110 @@ describe("ops-core: ffmpeg resolution, client preview builder, and dashboard pre
     expect(dashboard).toContain("../previews/the-hair-lounge/index.html");
     expect(dashboard).toContain("Copy Preview PNG");
     expect(dashboard).toContain("preview-desktop.png");
+  });
+});
+
+describe("ops-core: HTTP fallback auditor, exact metric drafts, and dual phone|email buttons", () => {
+  it("retries failed Playwright navigation with HTTP GET before marking unreachable", async () => {
+    const result = await auditWithFallback("https://thehairloungesalon.example/", {
+      playwrightAudit: async () => {
+        throw new Error("Navigation timeout 12000ms");
+      },
+      httpFetch: async () => ({
+        html: `<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Hair Lounge</title><meta name="description" content="Luxury salon and academy across Mohali, Chandigarh, and Panchkula."></head><body><a href="https://wa.me/918264442840">Book</a></body></html>`,
+        meta: {
+          status: 200,
+          finalUrl: "https://thehairloungesalon.example/",
+          latencyMs: 620,
+          byteLength: 4200,
+        },
+      }),
+    });
+    expect(result.audit_mode).toBe("http_fallback");
+    expect(result.signals.reachable).toBe(true);
+    expect(result.signals.hasWhatsappCta).toBe(true);
+
+    const bothFail = await auditWithFallback("https://down.example/", {
+      playwrightAudit: async () => {
+        throw new Error("timeout");
+      },
+      httpFetch: async () => ({
+        html: "",
+        meta: { status: 0, fetchError: "ECONNREFUSED" },
+      }),
+    });
+    expect(bothFail.audit_mode).toBe("unreachable");
+    expect(bothFail.signals.reachable).toBe(false);
+  });
+
+  it("quotes exact measured speed (13.2s) and HTML payload (949 KB) inside scoreLead outreach_draft", () => {
+    const slowSignals = analyzeHtmlSignals(
+      `<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Detailing Studio Mohali</title><meta name="description" content="Professional detailing studio in Mohali and Chandigarh serving daily drivers."></head><body><a href="https://wa.me/919670075752">WhatsApp</a></body></html>`,
+      {
+        status: 200,
+        finalUrl: "https://car-detailing-studio.grexa.site/",
+        latencyMs: 13170,
+        byteLength: 48000,
+      },
+    );
+    const slowScored = scoreLead(slowSignals, {
+      business_name: "CAR DETAILING STUDIO MOHALI",
+      website_url: "https://car-detailing-studio.grexa.site/",
+      industry: "Car Detailing",
+      location: "Chandigarh",
+    });
+    expect(slowScored.outreach_draft).toContain("car-detailing-studio.grexa.site");
+    expect(slowScored.outreach_draft).toContain("13.2s");
+
+    const heavySignals = analyzeHtmlSignals(
+      `<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Detailify Studio</title><meta name="description" content="Ceramic coating and PPF studio in Chandigarh with direct bookings."></head><body><a href="https://wa.me/918146828920">Book</a></body></html>`,
+      {
+        status: 200,
+        finalUrl: "https://detailify.in/",
+        latencyMs: 1200,
+        byteLength: 949 * 1024,
+      },
+    );
+    const heavyScored = scoreLead(heavySignals, {
+      business_name: "Detailify",
+      website_url: "https://detailify.in/",
+      industry: "Car Detailing",
+      location: "Chandigarh",
+    });
+    expect(heavyScored.outreach_draft).toContain("949 KB");
+
+    const franchiseScored = scoreLead(
+      analyzeHtmlSignals("", { status: 0, fetchError: "blocked" }),
+      {
+        business_name: "The Detailing Mafia Patiala",
+        website_url: "https://www.thedetailingmafia.com/locate-our-outlets/Patiala",
+        industry: "Car Detailing",
+        location: "Patiala",
+      },
+    );
+    expect(franchiseScored.outreach_draft).toContain("corporate franchise directory");
+    expect(franchiseScored.outreach_draft).not.toContain("unreachable");
+  });
+
+  it("renders both Open WhatsApp and Open Email buttons for dual phone | email contacts", () => {
+    const html = buildOpsDashboardHtml({
+      dateStr: "2026-12-21",
+      leads: [
+        {
+          business_name: "The Hair Lounge - Luxury Salon & Academy",
+          website_url: "https://thehairloungesalon.com/",
+          public_contact: "8264442840 | thehairlounge2025@gmail.com",
+          lead_score: 52,
+          pipeline_stage: "QUALIFIED",
+          identified_problem: "Missing meta description",
+          outreach_draft: "Hi team — quick note.",
+          human_approved: false,
+        },
+      ],
+    });
+    expect(html).toContain("https://wa.me/918264442840?text=");
+    expect(html).toContain("mailto:thehairlounge2025@gmail.com?");
+    expect(html).toContain("Open WhatsApp &nearr;");
+    expect(html).toContain("Open Email &nearr;");
   });
 });

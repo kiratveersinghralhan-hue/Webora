@@ -38,6 +38,7 @@ const CRM_COLUMNS = [
   "recommended_service",
   "identified_problem",
   "source",
+  "audit_mode",
   "human_approved",
   "next_followup_at",
   "outreach_draft",
@@ -81,10 +82,12 @@ async function fetchPublicWebsiteHttp(rawUrl) {
       method: "GET",
       headers: {
         "User-Agent": "WeboraSiteAudit/1.0 (+https://webora.design)",
-        Accept: "text/html,application/xhtml+xml",
+        Accept:
+          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-IN,en;q=0.9",
       },
       redirect: "follow",
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(15000),
     });
     const html = await response.text();
     return {
@@ -288,6 +291,45 @@ async function syncLeadsToSupabase(env, leads, auditedCount) {
   }
 }
 
+/**
+ * Audit a prospect URL via Playwright first (when available), automatically
+ * retrying with polite standard HTTP GET before marking any site unreachable.
+ */
+export async function auditWithFallback(
+  rawUrl,
+  { playwrightAudit = null, httpFetch = fetchPublicWebsiteHttp } = {},
+) {
+  if (typeof playwrightAudit === "function") {
+    try {
+      const pwSignals = await playwrightAudit(rawUrl);
+      if (pwSignals && pwSignals.reachable) {
+        return { signals: pwSignals, audit_mode: "playwright" };
+      }
+      // Retry via polite HTTP GET to eliminate false headless bot-blocks/timeouts
+      const { html, meta } = await httpFetch(rawUrl);
+      const httpSignals = analyzeHtmlSignals(html, meta);
+      if (httpSignals.reachable) {
+        return { signals: httpSignals, audit_mode: "http_fallback" };
+      }
+      return { signals: httpSignals, audit_mode: "unreachable" };
+    } catch {
+      const { html, meta } = await httpFetch(rawUrl);
+      const httpSignals = analyzeHtmlSignals(html, meta);
+      return {
+        signals: httpSignals,
+        audit_mode: httpSignals.reachable ? "http_fallback" : "unreachable",
+      };
+    }
+  }
+
+  const { html, meta } = await httpFetch(rawUrl);
+  const httpSignals = analyzeHtmlSignals(html, meta);
+  return {
+    signals: httpSignals,
+    audit_mode: httpSignals.reachable ? "http_fallback" : "unreachable",
+  };
+}
+
 async function main() {
   const inputPath = path.resolve(getArg("--input", DEFAULT_INPUT));
   const useRender = !hasFlag("--no-render");
@@ -321,15 +363,20 @@ async function main() {
       if (i > 0 && domain && !domain.endsWith(".example")) {
         await sleep(1500);
       }
-      const signals = browser
-        ? await auditWebsiteWithPlaywright(browser, prospect.website_url)
-        : await fetchPublicWebsiteHttp(prospect.website_url).then(({ html, meta }) =>
-            analyzeHtmlSignals(html, meta),
-          );
+      const { signals, audit_mode } = await auditWithFallback(
+        prospect.website_url,
+        {
+          playwrightAudit: browser
+            ? (url) => auditWebsiteWithPlaywright(browser, url)
+            : null,
+          httpFetch: fetchPublicWebsiteHttp,
+        },
+      );
       const scored = scoreLead(signals, prospect);
       audited.push({
         ...prospect,
         ...scored,
+        audit_mode,
         source: "WEBSITE_AUDIT",
         human_approved: false,
       });
@@ -348,7 +395,13 @@ async function main() {
   );
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+const isDirectRun =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectRun) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}

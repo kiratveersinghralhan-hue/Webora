@@ -200,9 +200,149 @@ export const PREVIEW_SPECS = [
       href: "#studios",
     },
   },
+  {
+    slug: "amil-s-hair-lounge",
+    theme: "charcoal-ivory-editorial",
+    brandName: "Amil's Hair Lounge",
+    subtitle: "Hair & Bridal Salon — Patiala",
+    tagline: "Editorial hair artistry, bridal makeup, skin care, and grooming at SCO-24, Leela Bhawan, Patiala.",
+    eyebrow: "SCO-24 · LEELA BHAWAN · PATIALA",
+    ctaLabel: "Book on WhatsApp",
+    ctaHref: "https://wa.me/919914048420?text=Hi%20Amil%27s%20Hair%20Lounge%20team%20%E2%80%94%20I%27d%20like%20to%20book%20a%20hair%20or%20bridal%20consultation%20at%20Leela%20Bhawan.",
+    ctaNote: "Direct WhatsApp booking: +91 99140 48420",
+    secondaryLabel: "View Services",
+    secondaryHref: "#services",
+    servicesTitle: "Hair, Bridal & Skin",
+    services: [
+      {
+        num: "01",
+        title: "Bridal Artistry",
+        desc: "Bespoke bridal styling, pre-bridal skin preparation, and occasion makeup tailored to your timeline.",
+      },
+      {
+        num: "02",
+        title: "Hair Design & Colour",
+        desc: "Precision haircuts, texture treatments, highlights, and colour refreshes crafted for effortless upkeep.",
+      },
+      {
+        num: "03",
+        title: "Skin & Facials",
+        desc: "Hydrating facials, glow rituals, and restorative skin care designed for Patiala's climate.",
+      },
+      {
+        num: "04",
+        title: "Personal Grooming",
+        desc: "Clean styling, hair spa therapies, and event-ready grooming sessions for men and women.",
+      },
+    ],
+    locationsTitle: "Visit Us in Leela Bhawan",
+    locationsIntro: "Book ahead on WhatsApp for priority bridal consultations and weekend appointments.",
+    locations: [
+      {
+        city: "Patiala",
+        address: "SCO-24, Leela Bhawan, Patiala",
+        badge: "Salon",
+      },
+    ],
+    featureBand: {
+      id: "bridal",
+      eyebrow: "BRIDAL & OCCASION ENQUIRIES",
+      title: "Reserve your consultation at Leela Bhawan.",
+      desc: "Skip slow pages and missed calls. Reach Amil's Hair Lounge directly on WhatsApp to check stylist availability and bridal dates.",
+      ctaLabel: "Message on WhatsApp",
+      ctaHref: "https://wa.me/919914048420?text=Hi%20Amil%27s%20Hair%20Lounge%20%E2%80%94%20please%20share%20bridal%20consultation%20slots.",
+    },
+    stickyMobileCta: {
+      label: "Book on WhatsApp · +91 99140 48420",
+      href: "https://wa.me/919914048420?text=Hi%20Amil%27s%20Hair%20Lounge%20team%20%E2%80%94%20I%27d%20like%20to%20book%20an%20appointment.",
+    },
+  },
+  {
+    slug: "teji-barber",
+    theme: "monochrome-barber",
+    brandName: "Teji Barber Unisex Salon & Academy",
+    subtitle: "Unisex Salon & Grooming Academy — Patiala",
+    tagline: "Sharp cuts, modern grooming, unisex salon services, and hands-on academy training in Sidhu Colony, Patiala.",
+    eyebrow: "SIDHU COLONY · PATIALA · @TEJI_BARBER",
+    ctaLabel: "Book on WhatsApp",
+    ctaHref: "https://wa.me/918728991990?text=Hi%20Teji%20Barber%20team%20%E2%80%94%20I%27d%20like%20to%20book%20an%20appointment%20at%20Sidhu%20Colony.",
+    ctaNote: "Direct WhatsApp booking: +91 87289 91990 · Instagram: @teji_barber",
+    secondaryLabel: "Academy Enquiry",
+    secondaryHref: "#academy",
+    servicesTitle: "Salon & Academy Tracks",
+    services: [
+      {
+        num: "01",
+        title: "Signature Cuts & Fades",
+        desc: "Precision scissor work, clean skin fades, and modern styling tailored to your look.",
+      },
+      {
+        num: "02",
+        title: "Beard & Grooming",
+        desc: "Structured beard shaping, hot-towel rituals, and complete grooming packages.",
+      },
+      {
+        num: "03",
+        title: "Unisex Hair & Colour",
+        desc: "Hair treatments, smoothening, colouring, and occasion styling for men and women.",
+      },
+      {
+        num: "04",
+        title: "Barber & Salon Academy",
+        desc: "Practical studio training covering cutting fundamentals, tools, hygiene, and client consultation.",
+      },
+    ],
+    locationsTitle: "Patiala Studio",
+    locationsIntro: "Connect on WhatsApp or follow @teji_barber for walk-in hours and studio updates.",
+    locations: [
+      {
+        city: "Patiala",
+        address: "Sidhu Colony, Patiala",
+        badge: "Salon & Academy",
+      },
+    ],
+    featureBand: {
+      id: "academy",
+      eyebrow: "TEJI BARBER ACADEMY",
+      title: "Train on the floor with practical studio mentorship.",
+      desc: "Interested in building a career in barbering and unisex hair styling? Message us directly on WhatsApp to ask about upcoming Patiala batch schedules.",
+      ctaLabel: "Enquire About Academy Batches",
+      ctaHref: "https://wa.me/918728991990?text=Hi%20Teji%20Barber%20Academy%20%E2%80%94%20please%20share%20course%20and%20batch%20details.",
+    },
+    stickyMobileCta: {
+      label: "WhatsApp Teji Barber · +91 87289 91990",
+      href: "https://wa.me/918728991990?text=Hi%20Teji%20Barber%20team%20%E2%80%94%20I%27d%20like%20to%20book%20a%20slot.",
+    },
+  },
 ];
 
 function themeTokens(theme) {
+  if (theme === "charcoal-ivory-editorial") {
+    return {
+      bg: "#161513",
+      surface: "#201e1a",
+      surfaceAlt: "#2b2822",
+      ink: "#f4efe6",
+      muted: "#b9b0a1",
+      accent: "#f4efe6",
+      accentText: "#161513",
+      signal: "#d07052",
+      rule: "rgba(244,239,230,0.14)",
+    };
+  }
+  if (theme === "monochrome-barber") {
+    return {
+      bg: "#0e0e0e",
+      surface: "#181818",
+      surfaceAlt: "#242424",
+      ink: "#f5f5f5",
+      muted: "#a8a8a8",
+      accent: "#f5f5f5",
+      accentText: "#0e0e0e",
+      signal: "#e0e0e0",
+      rule: "rgba(245,245,245,0.16)",
+    };
+  }
   if (theme === "obsidian-auto") {
     return {
       bg: "#0c0d10",

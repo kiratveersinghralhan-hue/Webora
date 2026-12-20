@@ -172,3 +172,50 @@ export function buildOpsDashboardHtml(params: {
   proposals?: string[];
   syncStatus?: string;
 }): string;
+
+export interface OnboardingInput {
+  clientName?: string;
+  businessName?: string;
+  serviceTier?: string;
+  totalAmount?: number | string;
+  advancePercent?: number;
+  currency?: "INR" | "USD" | string;
+  dateStr?: string;
+}
+
+export interface OnboardingDocumentsResult {
+  slug: string;
+  invoiceRef: string;
+  tierLabel: string;
+  currency: string;
+  formattedTotal: string;
+  formattedAdvance: string;
+  formattedBalance: string;
+  markdown: string;
+  html: string;
+}
+
+export interface AuditLogEntry {
+  timestamp?: string;
+  dateStr?: string;
+  mode?: string;
+  day?: string;
+  channel?: string;
+  format?: string;
+  title?: string;
+  ready?: boolean;
+  reason?: string;
+  published?: boolean;
+}
+
+export function buildOnboardingDocuments(
+  params?: OnboardingInput,
+): OnboardingDocumentsResult;
+
+export function buildEveningDigest(params: {
+  dateStr: string;
+  calendarRows?: CalendarRow[];
+  leads?: CrmLead[];
+  redditQueue?: RedditQueueItem[];
+  auditLogEntries?: AuditLogEntry[];
+}): string;

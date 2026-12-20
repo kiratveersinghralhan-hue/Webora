@@ -15,7 +15,9 @@
     "ops:brief": "node scripts/ops/daily-brief.mjs",
     "ops:reddit": "node scripts/ops/reddit-scout.mjs",
     "ops:publish": "node scripts/ops/social-publisher.mjs",
-    "ops:propose": "node scripts/ops/proposal-generator.mjs"
+    "ops:propose": "node scripts/ops/proposal-generator.mjs",
+    "ops:onboard": "node scripts/ops/onboarding-generator.mjs",
+    "ops:routine": "node scripts/ops/daily-routine.mjs"
   },
   "dependencies": {
     "gsap": "3.15.0",

@@ -11,6 +11,8 @@ import {
   evaluatePublishReadiness,
   buildProposalDocuments,
   buildOpsDashboardHtml,
+  buildOnboardingDocuments,
+  buildEveningDigest,
 } from "../scripts/ops/ops-core.mjs";
 
 describe("ops-core: domain normalization and CSV round-trip", () => {
@@ -385,5 +387,117 @@ describe("ops-core: commercial proposal generator and V3.3 visual ops console", 
     expect(html).toContain("Studio &lt;Vana&gt;");
     expect(html).not.toContain("Studio <Vana>");
     expect(html).not.toMatch(/SUPABASE_SERVICE_ROLE_KEY|META_GRAPH_ACCESS_TOKEN|YOUTUBE_ACCESS_TOKEN/);
+  });
+});
+
+describe("ops-core: client onboarding/invoice drafts and evening digest", () => {
+  it("builds INR and USD onboarding packs with kickoff checklist, 60-minute timeline, milestone split, and approval banner", () => {
+    const inrPack = buildOnboardingDocuments({
+      clientName: "Riya Sharma",
+      businessName: "EXAMPLE_DO_NOT_SEND — Crestview Dental Studio",
+      serviceTier: "Business Growth",
+      totalAmount: 45000,
+      advancePercent: 50,
+      dateStr: "2026-12-20",
+    });
+
+    expect(inrPack.currency).toBe("INR");
+    expect(inrPack.formattedTotal).toBe("₹45,000");
+    expect(inrPack.formattedAdvance).toBe("₹22,500");
+    expect(inrPack.formattedBalance).toBe("₹22,500");
+    expect(inrPack.markdown).toContain("DRAFT — REQUIRES FOUNDER APPROVAL BEFORE SENDING");
+    expect(inrPack.markdown).toContain("Brand Identity & Logo Files");
+    expect(inrPack.markdown).toContain("Domain & DNS Registrar Details");
+    expect(inrPack.markdown).toContain("Visual & Reference Benchmarks");
+    expect(inrPack.markdown).toContain("Core Offer & Copy Inputs");
+    expect(inrPack.markdown).toContain("60 minutes");
+    expect(inrPack.html).toContain("DRAFT — REQUIRES FOUNDER APPROVAL BEFORE SENDING");
+    expect(inrPack.html).toContain("#efebe3");
+    expect(inrPack.html).toContain("#14130f");
+    expect(inrPack.html).toContain("#b3321a");
+
+    const usdPack = buildOnboardingDocuments({
+      clientName: "Maya Lin",
+      businessName: "Northline Coffee Co",
+      serviceTier: "Launchpad",
+      totalAmount: "$1,200",
+      advancePercent: 40,
+      dateStr: "2026-12-20",
+    });
+
+    expect(usdPack.currency).toBe("USD");
+    expect(usdPack.formattedTotal).toBe("$1,200");
+    expect(usdPack.formattedAdvance).toBe("$480");
+    expect(usdPack.formattedBalance).toBe("$720");
+    expect(usdPack.markdown).toContain("40%");
+    expect(usdPack.markdown).toContain("60%");
+  });
+
+  it("formats all 4 required sections in buildEveningDigest including tomorrow's content and pending founder decisions", () => {
+    const digest = buildEveningDigest({
+      dateStr: "2026-12-20",
+      calendarRows: [
+        {
+          Day: "5",
+          Date: "2026-12-20",
+          Channel: "INSTAGRAM",
+          Format: "REEL",
+          Title: "Day 5 Launch Reel",
+          Hook: "Same-day custom website.",
+          Asset_Path: "reels/reel-05.mp4",
+          Status: "DRAFT",
+          Approved_By_Human: "FALSE",
+        },
+        {
+          Day: "6",
+          Date: "2026-12-21",
+          Channel: "LINKEDIN",
+          Format: "CAROUSEL",
+          Title: "Day 6 Conversion Teardown",
+          Hook: "Why mobile buttons get ignored.",
+          Asset_Path: "carousels/day-06.pdf",
+          Status: "DRAFT",
+          Approved_By_Human: "FALSE",
+        },
+      ],
+      leads: [
+        {
+          business_name: "Studio Vana",
+          lead_score: 82,
+          pipeline_stage: "QUALIFIED",
+          human_approved: false,
+        },
+      ],
+      redditQueue: [
+        {
+          id: "t3_demo",
+          subreddit: "smallbusiness",
+          title: "Need feedback",
+          skip: false,
+          skip_reason: "",
+          relevance_score: 80,
+          pain_category: "CONVERSION_DROP",
+          reply_draft: "Keep the hero clear.",
+          human_approved: false,
+        },
+      ],
+      auditLogEntries: [
+        {
+          dateStr: "2026-12-20",
+          ready: false,
+          reason: "Blocked: Approved_By_Human must be explicitly set to TRUE",
+        },
+      ],
+    });
+
+    expect(digest).toContain("## 1. Today's Execution Summary");
+    expect(digest).toContain("## 2. Pipeline & Approval Delta");
+    expect(digest).toContain("## 3. Tomorrow's Scheduled Content (2026-12-21)");
+    expect(digest).toContain("## 4. Pending Founder Decisions");
+    expect(digest).toContain("Day 5 Launch Reel");
+    expect(digest).toContain("Day 6 Conversion Teardown");
+    expect(digest).toContain("Approve Tomorrow's Content (1)");
+    expect(digest).toContain("Studio Vana");
+    expect(digest).toContain("REDDIT-REVIEW-2026-12-20.md");
   });
 });

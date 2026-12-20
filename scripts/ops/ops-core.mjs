@@ -1398,3 +1398,497 @@ export function buildOpsDashboardHtml({
 </html>
 `;
 }
+
+function defaultTierAmountInr(serviceTier) {
+  const raw = String(serviceTier ?? "").toLowerCase();
+  if (/memory|gift|keepsake/.test(raw)) return 2499;
+  if (/e-?commerce|store|catalogue|custom|interactive|75/.test(raw)) return 75000;
+  if (/launch|landing|essential|starter|14,999/.test(raw)) return 19999;
+  return 45000;
+}
+
+function parseMoneyInput(totalAmount, serviceTier, explicitCurrency) {
+  const rawStr = totalAmount === undefined || totalAmount === null ? "" : String(totalAmount).trim();
+  const detectedCurrency =
+    explicitCurrency && /^(USD|INR)$/i.test(String(explicitCurrency))
+      ? String(explicitCurrency).toUpperCase()
+      : /^\$|USD/i.test(rawStr)
+        ? "USD"
+        : "INR";
+
+  const numericStr = rawStr.replace(/[^0-9.]/g, "");
+  const numericAmount =
+    numericStr && Number.isFinite(Number(numericStr)) && Number(numericStr) > 0
+      ? Math.round(Number(numericStr))
+      : detectedCurrency === "USD"
+        ? 950
+        : defaultTierAmountInr(serviceTier);
+
+  const formatMoney = (value) => {
+    const locale = detectedCurrency === "USD" ? "en-US" : "en-IN";
+    const symbol = detectedCurrency === "USD" ? "$" : "₹";
+    return `${symbol}${Math.round(value).toLocaleString(locale)}`;
+  };
+
+  return {
+    currency: detectedCurrency,
+    numericTotal: numericAmount,
+    formatMoney,
+  };
+}
+
+/**
+ * Generate paired V3.3-styled Client Onboarding Checklist, Kickoff Brief, and
+ * INR/USD Invoice Draft (.md + printable .html), strictly gated by founder approval.
+ */
+export function buildOnboardingDocuments({
+  clientName = "Client Team",
+  businessName = "Client Business",
+  serviceTier = "Business Growth",
+  totalAmount,
+  advancePercent = 50,
+  currency,
+  dateStr = new Date().toISOString().slice(0, 10),
+} = {}) {
+  const tier = resolveTierConfig(serviceTier);
+  const pct = Math.min(100, Math.max(10, Math.round(Number(advancePercent) || 50)));
+  const balancePct = 100 - pct;
+  const {
+    currency: resolvedCurrency,
+    numericTotal,
+    formatMoney,
+  } = parseMoneyInput(totalAmount, serviceTier, currency);
+
+  const advanceAmount = Math.round((numericTotal * pct) / 100);
+  const balanceAmount = numericTotal - advanceAmount;
+  const formattedTotal = formatMoney(numericTotal);
+  const formattedAdvance = formatMoney(advanceAmount);
+  const formattedBalance = formatMoney(balanceAmount);
+  const slug = slugify(businessName);
+  const invoiceRef = `WBR-DRAFT-${dateStr.replaceAll("-", "")}-${slug.slice(0, 8).toUpperCase()}`;
+  const approvalBanner = "DRAFT — REQUIRES FOUNDER APPROVAL BEFORE SENDING";
+
+  const checklistItems = [
+    "Brand Identity & Logo Files (SVG/PNG vector mark, brand colors, or existing style references)",
+    "Domain & DNS Registrar Details (registrar name + confirmation of DNS handoff readiness at launch)",
+    "Visual & Reference Benchmarks (2–3 admired websites, mood references, or product/work photographs)",
+    "Core Offer & Copy Inputs (headline offer, service/product list, pricing/packages, FAQs, testimonials)",
+    "Lead & Enquiry Destination (WhatsApp number, primary inbox email, and phone/booking routing)",
+  ];
+
+  const markdown = [
+    `> **${approvalBanner}**`,
+    "",
+    `# WEBORA — CLIENT ONBOARDING PACK & INVOICE DRAFT: ${businessName}`,
+    "",
+    `- **Prepared For:** ${clientName} (${businessName})`,
+    `- **Engagement Tier:** ${tier.label}`,
+    `- **Kickoff Date:** ${dateStr}`,
+    `- **Draft Invoice Reference:** \`${invoiceRef}\` (${resolvedCurrency})`,
+    "",
+    "---",
+    "",
+    "## 1. Kickoff Brief & Scope Confirmation",
+    "",
+    `Welcome aboard. This onboarding pack aligns our kickoff inputs, your **60-minute live preview** milestone, and the draft milestone invoice for **${businessName}** under the **${tier.label}** engagement.`,
+    "",
+    "### Included Deliverables",
+    ...tier.deliverables.map((item) => `- ${item}`),
+    "",
+    "## 2. Kickoff Asset & Access Checklist",
+    "",
+    ...checklistItems.map((item) => `- [ ] ${item}`),
+    "",
+    "## 3. 60-Minute Preview & Delivery Timeline",
+    "",
+    "1. **Step 01 — Kickoff & Asset Handoff (0–15 min):** Confirm checklist inputs, primary conversion CTA, and visual direction.",
+    "2. **Step 02 — First Live Preview (< 60 Minutes):** Once build work commences, receive a live custom preview URL within 60 minutes.",
+    `3. **Step 03 — Collaborative Refinement & Mobile QA:** ${tier.defaultTimeline}.`,
+    "4. **Step 04 — Final Sign-Off & Production Launch:** Complete responsive, SEO, and enquiry routing checks, settle completion milestone, and connect live domain.",
+    "",
+    "## 4. Itemized Invoice Draft",
+    "",
+    `> **${approvalBanner}**`,
+    "",
+    "| Line Item | Milestone Share | Amount | Due Trigger |",
+    "| :--- | :---: | ---: | :--- |",
+    `| Kickoff Advance — ${tier.label} | ${pct}% | **${formattedAdvance}** | Upon kickoff & scope confirmation |`,
+    `| Launch Completion — ${tier.label} | ${balancePct}% | **${formattedBalance}** | Upon final preview approval prior to live DNS handover |`,
+    `| **Total Engagement (${resolvedCurrency})** | **100%** | **${formattedTotal}** | |`,
+    "",
+    "---",
+    "",
+    "**WEBORA — Independent Web Design Studio**  ",
+    "Web: https://webora.design · Email: kiratveersinghralhan@gmail.com · Phone / WhatsApp: +91 98148 00017",
+    "",
+  ].join("\n");
+
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Onboarding &amp; Invoice Draft — ${escapeHtml(businessName)} | WEBORA</title>
+  <style>
+    :root {
+      --paper: #efebe3;
+      --plinth: #f8f5ef;
+      --ink: #14130f;
+      --muted: #5c584f;
+      --signal: #b3321a;
+      --rule: rgba(20, 19, 15, 0.16);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.6;
+      padding: 40px 20px;
+    }
+    .sheet {
+      max-width: 880px;
+      margin: 0 auto;
+      background: var(--plinth);
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 48px 52px;
+    }
+    .approval-banner {
+      background: var(--signal);
+      color: #f8f5ef;
+      font-family: "Courier New", monospace;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      padding: 10px 14px;
+      border-radius: 3px;
+      margin-bottom: 28px;
+      text-transform: uppercase;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 24px;
+      border-bottom: 1px solid var(--rule);
+      padding-bottom: 22px;
+      margin-bottom: 28px;
+    }
+    .wordmark {
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: -0.04em;
+    }
+    .wordmark span { color: var(--signal); margin-left: 2px; }
+    .eyebrow {
+      font-family: "Courier New", monospace;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    h1 {
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 32px;
+      line-height: 1.12;
+      letter-spacing: -0.04em;
+      margin: 8px 0 18px;
+    }
+    h2 {
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+      margin: 30px 0 12px;
+      padding-top: 18px;
+      border-top: 1px solid var(--rule);
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 24px;
+      background: var(--paper);
+      padding: 18px 22px;
+      border-radius: 4px;
+      border-left: 3px solid var(--signal);
+    }
+    .meta-grid small {
+      display: block;
+      font-family: "Courier New", monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    ul.checklist { list-style: none; padding-left: 0; }
+    ul.checklist li {
+      padding: 8px 12px;
+      margin-bottom: 8px;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 14px;
+    }
+    th, td {
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--rule);
+    }
+    th {
+      font-family: "Courier New", monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      background: var(--paper);
+    }
+    tr.total-row td {
+      font-weight: 700;
+      font-size: 16px;
+      border-top: 2px solid var(--ink);
+      background: var(--paper);
+    }
+    footer {
+      margin-top: 38px;
+      padding-top: 18px;
+      border-top: 1px solid var(--rule);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .sheet { border: 0; padding: 24px; max-width: none; }
+      .approval-banner { border: 1px solid var(--signal); }
+    }
+  </style>
+</head>
+<body>
+  <article class="sheet">
+    <div class="approval-banner">${escapeHtml(approvalBanner)}</div>
+    <header>
+      <div>
+        <div class="wordmark">webora<span>&#10035;</span></div>
+        <div class="eyebrow">Client Onboarding Pack &amp; Milestone Invoice Draft</div>
+      </div>
+      <div class="eyebrow">Ref: ${escapeHtml(invoiceRef)}<br/>Date: ${escapeHtml(dateStr)}</div>
+    </header>
+
+    <div class="eyebrow">Kickoff &amp; Billing Summary</div>
+    <h1>${escapeHtml(businessName)}</h1>
+
+    <section class="meta-grid" aria-label="Onboarding metadata">
+      <div><small>Client Contact</small><strong>${escapeHtml(clientName)}</strong></div>
+      <div><small>Engagement Scope</small><strong>${escapeHtml(tier.label)}</strong></div>
+      <div><small>Total Investment (${escapeHtml(resolvedCurrency)})</small><strong>${escapeHtml(formattedTotal)}</strong></div>
+      <div><small>Milestone Split</small><strong>${pct}% Kickoff / ${balancePct}% Launch</strong></div>
+    </section>
+
+    <h2>01 / Kickoff Asset &amp; Access Checklist</h2>
+    <ul class="checklist">
+      ${checklistItems.map((item) => `<li>&#9744; ${escapeHtml(item)}</li>`).join("\n      ")}
+    </ul>
+
+    <h2>02 / 60-Minute Live Preview &amp; Delivery Timeline</h2>
+    <ol>
+      <li><strong>Kickoff &amp; Brief Lock (0&ndash;15 min):</strong> Confirm offer hierarchy, brand assets, and primary conversion CTA.</li>
+      <li><strong>First Live Preview (&lt; 60 Minutes):</strong> Review a working custom preview within 60 minutes of build start.</li>
+      <li><strong>Refinement &amp; Mobile QA:</strong> ${escapeHtml(tier.defaultTimeline)}.</li>
+      <li><strong>Final Sign-Off &amp; DNS Handover:</strong> Complete launch verification and connect production domain.</li>
+    </ol>
+
+    <h2>03 / Itemized Invoice Draft (${escapeHtml(invoiceRef)})</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Milestone Description</th>
+          <th>Share</th>
+          <th>Due Trigger</th>
+          <th style="text-align:right">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Kickoff Advance &mdash; ${escapeHtml(tier.label)}</td>
+          <td>${pct}%</td>
+          <td>Upon kickoff &amp; scope confirmation</td>
+          <td style="text-align:right"><strong>${escapeHtml(formattedAdvance)}</strong></td>
+        </tr>
+        <tr>
+          <td>Launch Completion &mdash; ${escapeHtml(tier.label)}</td>
+          <td>${balancePct}%</td>
+          <td>Upon final preview sign-off prior to live DNS launch</td>
+          <td style="text-align:right"><strong>${escapeHtml(formattedBalance)}</strong></td>
+        </tr>
+        <tr class="total-row">
+          <td colspan="3">Total Engagement (${escapeHtml(resolvedCurrency)})</td>
+          <td style="text-align:right">${escapeHtml(formattedTotal)}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <footer>
+      <span>WEBORA &middot; https://webora.design</span>
+      <span>kiratveersinghralhan@gmail.com &middot; +91 98148 00017</span>
+    </footer>
+  </article>
+</body>
+</html>
+`;
+
+  return {
+    slug,
+    invoiceRef,
+    tierLabel: tier.label,
+    currency: resolvedCurrency,
+    formattedTotal,
+    formattedAdvance,
+    formattedBalance,
+    markdown,
+    html,
+  };
+}
+
+function nextIsoDate(dateStr) {
+  const [y, m, d] = String(dateStr)
+    .split("-")
+    .map((n) => Number(n));
+  if (!y || !m || !d) return "";
+  const dt = new Date(Date.UTC(y, m - 1, d + 1));
+  return dt.toISOString().slice(0, 10);
+}
+
+/**
+ * Format the end-of-day Evening Performance & Pipeline Digest Markdown report.
+ */
+export function buildEveningDigest({
+  dateStr,
+  calendarRows = [],
+  leads = [],
+  redditQueue = [],
+  auditLogEntries = [],
+} = {}) {
+  const tomorrowStr = nextIsoDate(dateStr);
+  const isApprovedRow = (row) =>
+    String(row.Approved_By_Human ?? "").toUpperCase() === "TRUE";
+
+  const todaysCalendar = calendarRows.filter((row) => row.Date === dateStr);
+  const todaysPublished = todaysCalendar.filter(
+    (row) => row.Status === "PUBLISHED",
+  );
+  const todaysLogs = auditLogEntries.filter(
+    (entry) =>
+      entry.dateStr === dateStr ||
+      String(entry.timestamp ?? "").startsWith(dateStr),
+  );
+
+  const tomorrowsCalendar = calendarRows.filter(
+    (row) => row.Date === tomorrowStr,
+  );
+
+  const stageCounts = leads.reduce((acc, lead) => {
+    const stage = lead.pipeline_stage || "DISCOVERED";
+    acc[stage] = (acc[stage] || 0) + 1;
+    return acc;
+  }, {});
+
+  const unapprovedLeads = leads.filter(
+    (lead) => !lead.human_approved && Number(lead.lead_score ?? 0) >= 50,
+  );
+  const approvedLeads = leads.filter((lead) => Boolean(lead.human_approved));
+  const unapprovedReddit = redditQueue.filter((item) => !item.human_approved);
+  const unapprovedTomorrowPosts = tomorrowsCalendar.filter(
+    (row) => !isApprovedRow(row) && row.Status !== "PUBLISHED",
+  );
+
+  const lines = [
+    `# WEBORA — EVENING PERFORMANCE & PIPELINE DIGEST (${dateStr})`,
+    "",
+    `> **End-of-Day Closeout:** Consolidated summary across content execution, CRM pipeline movement, tomorrow's schedule (\`${tomorrowStr}\`), and pending founder approvals.`,
+    "",
+    "## 1. Today's Execution Summary",
+    "",
+    `- **Scheduled Content Slots Today (${dateStr}):** **${todaysCalendar.length}** (**${todaysPublished.length}** published, **${todaysCalendar.length - todaysPublished.length}** draft/queued)`,
+    `- **Publisher Gate Checks Logged Today:** **${todaysLogs.length}** (${todaysLogs.filter((e) => e.ready).length} ready, ${todaysLogs.filter((e) => !e.ready).length} blocked by safety gates)`,
+    `- **Reddit Community Help Queue Total:** **${redditQueue.length}** value-first drafts tracked`,
+  ];
+
+  if (todaysCalendar.length > 0) {
+    for (const slot of todaysCalendar) {
+      lines.push(
+        `  - Day ${slot.Day} (${slot.Channel} · ${slot.Format}): *${slot.Title}* — Status: \`${slot.Status}\` | Human Approved: \`${slot.Approved_By_Human}\``,
+      );
+    }
+  }
+
+  lines.push("", "## 2. Pipeline & Approval Delta", "");
+  const stageBreakdown =
+    Object.keys(stageCounts).length > 0
+      ? Object.entries(stageCounts)
+          .map(([stage, count]) => `${stage}: **${count}**`)
+          .join(" · ")
+      : "No CRM leads tracked yet";
+
+  lines.push(
+    `- **Total CRM Leads:** **${leads.length}** (${stageBreakdown})`,
+    `- **Human-Approved Outreach Records:** **${approvedLeads.length}**`,
+    `- **Qualified Leads Pending Founder Review:** **${unapprovedLeads.length}**`,
+    `- **Reddit Replies Pending Founder Review:** **${unapprovedReddit.length}**`,
+    "",
+    `## 3. Tomorrow's Scheduled Content (${tomorrowStr})`,
+    "",
+  );
+
+  if (tomorrowsCalendar.length === 0) {
+    lines.push(`- No content slots scheduled on \`${tomorrowStr}\`.`);
+  } else {
+    for (const row of tomorrowsCalendar) {
+      lines.push(
+        `- **Day ${row.Day} — ${row.Channel} (${row.Format}):** **${row.Title}**`,
+        `  - **Hook:** "${row.Hook}"`,
+        `  - **Asset:** \`${row.Asset_Path}\` | **Status:** \`${row.Status}\` | **Approved_By_Human:** \`${row.Approved_By_Human}\``,
+      );
+    }
+  }
+
+  lines.push("", "## 4. Pending Founder Decisions", "");
+  if (
+    unapprovedTomorrowPosts.length === 0 &&
+    unapprovedLeads.length === 0 &&
+    unapprovedReddit.length === 0
+  ) {
+    lines.push("- All queued content, outreach, and community items are reviewed.");
+  } else {
+    if (unapprovedTomorrowPosts.length > 0) {
+      lines.push(
+        `- **Approve Tomorrow's Content (${unapprovedTomorrowPosts.length}):** Verify final asset render and flip \`Approved_By_Human = TRUE\` in \`30-DAY-CONTENT-TRACKER.csv\` for Day ${unapprovedTomorrowPosts.map((r) => r.Day).join(", ")}.`,
+      );
+    }
+    if (unapprovedLeads.length > 0) {
+      lines.push(
+        `- **Review Diagnostic Lead Drafts (${unapprovedLeads.length}):** Top pending prospects: ${unapprovedLeads
+          .slice(0, 3)
+          .map((l) => `*${l.business_name}* (${l.lead_score}/100)`)
+          .join(", ")}.`,
+      );
+    }
+    if (unapprovedReddit.length > 0) {
+      lines.push(
+        `- **Review Reddit Community Drafts (${unapprovedReddit.length}):** Inspect \`REDDIT-REVIEW-${dateStr}.md\` before posting any manual replies.`,
+      );
+    }
+  }
+
+  lines.push("");
+  return lines.join("\n");
+}

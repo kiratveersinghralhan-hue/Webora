@@ -24,17 +24,20 @@ for (const file of files) {
     /(?:^|\/)(?:node_modules|dist|test-results|playwright-report)\//.test(
       file,
     ) ||
-    (/(?:^|\/)\.env(?:\..*)?$/.test(file) && !file.endsWith(".env.example")) ||
+    (/(?:^|\/)\.env(?:\..*)?$/.test(file) &&
+      !file.endsWith(".env.example") &&
+      !file.endsWith(".env.local.example")) ||
     /\.(?:pem|pfx|p12|key)$/i.test(file)
   ) {
     findings.push(`${file}: excluded build/private file`);
     continue;
   }
   if (
-    !/\.(?:tsx?|jsx?|mjs|css|json|md|sql|toml|html|txt|ya?ml|svg)$/.test(
+    !/\.(?:tsx?|jsx?|mjs|ps1|css|json|md|sql|toml|html|txt|ya?ml|svg)$/.test(
       file,
     ) &&
     !file.endsWith(".env.example") &&
+    !file.endsWith(".env.local.example") &&
     !file.endsWith(".gitignore")
   )
     continue;

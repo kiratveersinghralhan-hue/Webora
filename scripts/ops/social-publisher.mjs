@@ -48,9 +48,54 @@ function resolveAssetPath(rawPath) {
   return path.resolve(REPO_ROOT, trimmed);
 }
 
+function resolveMetaCreds(env) {
+  const igUserId = (env.META_IG_USER_ID || env.IG_USER_ID || "").trim();
+  const accessToken = (
+    env.META_PAGE_ACCESS_TOKEN ||
+    env.META_GRAPH_ACCESS_TOKEN ||
+    ""
+  ).trim();
+  return { igUserId, accessToken, ready: Boolean(igUserId && accessToken) };
+}
+
+function resolveYoutubeCreds(env) {
+  const accessToken = (env.YOUTUBE_ACCESS_TOKEN || "").trim();
+  const hasOauthRefresh = Boolean(
+    env.YOUTUBE_CLIENT_ID?.trim() &&
+      env.YOUTUBE_CLIENT_SECRET?.trim() &&
+      env.YOUTUBE_REFRESH_TOKEN?.trim(),
+  );
+  return {
+    accessToken,
+    hasOauthRefresh,
+    ready: Boolean(accessToken || hasOauthRefresh),
+  };
+}
+
+async function resolveYoutubeAccessToken(env) {
+  if (env.YOUTUBE_ACCESS_TOKEN?.trim()) {
+    return env.YOUTUBE_ACCESS_TOKEN.trim();
+  }
+  const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: env.YOUTUBE_CLIENT_ID.trim(),
+      client_secret: env.YOUTUBE_CLIENT_SECRET.trim(),
+      refresh_token: env.YOUTUBE_REFRESH_TOKEN.trim(),
+      grant_type: "refresh_token",
+    }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!tokenRes.ok) {
+    throw new Error(`YouTube OAuth token exchange HTTP ${tokenRes.status}`);
+  }
+  const data = await tokenRes.json();
+  return String(data.access_token ?? "");
+}
+
 async function publishToInstagramMeta(row, env) {
-  const igUserId = env.IG_USER_ID?.trim();
-  const accessToken = env.META_GRAPH_ACCESS_TOKEN?.trim();
+  const { igUserId, accessToken } = resolveMetaCreds(env);
   const mediaBaseUrl = env.PUBLIC_MEDIA_BASE_URL?.trim().replace(/\/$/, "");
   if (!mediaBaseUrl) {
     return {
@@ -113,7 +158,7 @@ async function publishToInstagramMeta(row, env) {
 }
 
 async function publishToYoutubeShorts(row, assetPath, env) {
-  const accessToken = env.YOUTUBE_ACCESS_TOKEN?.trim();
+  const accessToken = await resolveYoutubeAccessToken(env);
   const videoBytes = await readFile(assetPath);
   const metadata = {
     snippet: {
@@ -254,10 +299,8 @@ async function main() {
   await mkdir(REPORTS_DIR, { recursive: true });
 
   const env = loadLocalEnv(path.join(REPO_ROOT, ".env.local"));
-  const hasMetaCreds = Boolean(
-    env.IG_USER_ID?.trim() && env.META_GRAPH_ACCESS_TOKEN?.trim(),
-  );
-  const hasYoutubeCreds = Boolean(env.YOUTUBE_ACCESS_TOKEN?.trim());
+  const hasMetaCreds = resolveMetaCreds(env).ready;
+  const hasYoutubeCreds = resolveYoutubeCreds(env).ready;
 
   const calendarRows = parseCsv(await readFile(CALENDAR_PATH, "utf8"));
   const remoteRows = await fetchRemoteContentQueue(env, dateStr, checkAll);

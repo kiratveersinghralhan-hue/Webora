@@ -18,7 +18,8 @@
     "ops:propose": "node scripts/ops/proposal-generator.mjs",
     "ops:onboard": "node scripts/ops/onboarding-generator.mjs",
     "ops:routine": "node scripts/ops/daily-routine.mjs",
-    "ops:media": "node scripts/ops/media-renderer.mjs"
+    "ops:media": "node scripts/ops/media-renderer.mjs",
+    "ops:previews": "node scripts/ops/preview-builder.mjs"
   },
   "dependencies": {
     "gsap": "3.15.0",

@@ -24,6 +24,7 @@ const REDDIT_QUEUE_PATH = path.join(
   "reddit-queue.json",
 );
 const PROPOSALS_DIR = path.join(MARKETING_ROOT, "proposals");
+const PREVIEWS_DIR = path.join(MARKETING_ROOT, "previews");
 const DASHBOARD_DIR = path.join(MARKETING_ROOT, "dashboard");
 const REPORTS_DIR = path.join(MARKETING_ROOT, "reports");
 const CAROUSEL_01_DIR = path.join(
@@ -163,6 +164,24 @@ async function main() {
     syncStatus,
   });
 
+  const previewMap = {};
+  if (existsSync(PREVIEWS_DIR)) {
+    const entries = await readdir(PREVIEWS_DIR, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const htmlAbs = path.join(PREVIEWS_DIR, entry.name, "index.html");
+      const desktopAbs = path.join(PREVIEWS_DIR, entry.name, "preview-desktop.png");
+      const mobileAbs = path.join(PREVIEWS_DIR, entry.name, "preview-mobile.png");
+      if (existsSync(htmlAbs)) {
+        previewMap[entry.name] = {
+          htmlRelPath: `../previews/${entry.name}/index.html`,
+          desktopPngPath: desktopAbs,
+          mobilePngPath: mobileAbs,
+        };
+      }
+    }
+  }
+
   const dashboardHtml = buildOpsDashboardHtml({
     dateStr,
     calendarRows,
@@ -170,6 +189,7 @@ async function main() {
     redditQueue,
     proposals,
     mediaStatus,
+    previewMap,
     syncStatus,
   });
 

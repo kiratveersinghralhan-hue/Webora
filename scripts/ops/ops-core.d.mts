@@ -192,6 +192,11 @@ export interface DashboardMediaStatus {
   reelFrames?: string[];
   reelCaption?: string;
 }
+export interface PreviewMapEntry {
+  htmlRelPath: string;
+  desktopPngPath: string;
+  mobilePngPath?: string;
+}
 export function buildOpsDashboardHtml(params: {
   dateStr: string;
   calendarRows?: CalendarRow[];
@@ -199,6 +204,7 @@ export function buildOpsDashboardHtml(params: {
   redditQueue?: RedditQueueItem[];
   proposals?: string[];
   mediaStatus?: DashboardMediaStatus;
+  previewMap?: Record<string, PreviewMapEntry>;
   syncStatus?: string;
 }): string;
 

@@ -1,5 +1,5 @@
 import { readFile, writeFile, mkdir, stat } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,9 +27,20 @@ async function toDataUri(filePath, mimeType) {
   return `data:${mimeType};base64,${bytes.toString("base64")}`;
 }
 
-function findFfmpegBinary() {
-  const envPath = process.env.FFMPEG_PATH?.trim();
-  if (envPath && existsSync(envPath)) return envPath;
+/**
+ * Locate an existing ffmpeg binary across FFMPEG_PATH, PATH, and standard
+ * Windows installation directories (including CapCut's bundled ffmpeg).
+ */
+export function resolveFfmpegPath({
+  env = process.env,
+  extraDirs = [],
+  skipSystemSearch = false,
+} = {}) {
+  const explicit = env?.FFMPEG_PATH?.trim();
+  if (explicit && existsSync(explicit)) return explicit;
+
+  if (skipSystemSearch) return "";
+
   try {
     const out = execFileSync(
       process.platform === "win32" ? "where.exe" : "which",
@@ -37,10 +48,46 @@ function findFfmpegBinary() {
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
     );
     const first = out.split(/\r?\n/).find((line) => line.trim());
-    return first ? first.trim() : "";
+    if (first && existsSync(first.trim())) return first.trim();
   } catch {
-    return "";
+    // Continue to known installation directories
   }
+
+  const candidates = [];
+  for (const dir of extraDirs) {
+    if (dir) {
+      candidates.push(path.join(dir, process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg"));
+    }
+  }
+
+  const localAppData = env?.LOCALAPPDATA || "";
+  if (localAppData) {
+    const capCutApps = path.join(localAppData, "CapCut", "Apps");
+    if (existsSync(capCutApps)) {
+      try {
+        const versions = readdirSync(capCutApps)
+          .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+        for (const ver of versions) {
+          candidates.push(path.join(capCutApps, ver, "ffmpeg.exe"));
+        }
+      } catch {
+        // Ignore unreadable directory
+      }
+    }
+    candidates.push(path.join(localAppData, "Microsoft", "WinGet", "Links", "ffmpeg.exe"));
+  }
+
+  candidates.push(
+    "C:\\ffmpeg\\bin\\ffmpeg.exe",
+    "C:\\ffmpeg\\ffmpeg.exe",
+    "C:\\ProgramData\\chocolatey\\bin\\ffmpeg.exe",
+  );
+
+  for (const candidate of candidates) {
+    if (candidate && existsSync(candidate)) return candidate;
+  }
+
+  return "";
 }
 
 function buildFontFaceCss(assets) {
@@ -839,27 +886,42 @@ function stitchReelWithFfmpeg(ffmpegBin) {
     "[x4][v5]xfade=transition=fade:duration=0.5:offset=20[outv]",
   );
 
-  const args = [
-    "-y",
-    ...inputs,
-    "-filter_complex",
-    filterParts.join(";"),
-    "-map",
-    "[outv]",
-    "-c:v",
-    "libx264",
-    "-pix_fmt",
-    "yuv420p",
-    "-r",
-    "30",
-    "-t",
-    "24.5",
-    "-movflags",
-    "+faststart",
-    REEL_MP4_PATH,
-  ];
-
-  execFileSync(ffmpegBin, args, { stdio: ["ignore", "pipe", "pipe"] });
+  const encoders = ["libx264", "h264_mf", "h264_nvenc", "mpeg4"];
+  let lastStderr = "";
+  for (const encoder of encoders) {
+    const args = [
+      "-y",
+      ...inputs,
+      "-filter_complex",
+      filterParts.join(";"),
+      "-map",
+      "[outv]",
+      "-c:v",
+      encoder,
+      "-pix_fmt",
+      "yuv420p",
+      ...(encoder === "mpeg4" ? ["-q:v", "4"] : []),
+      "-r",
+      "30",
+      "-t",
+      "24.5",
+      "-movflags",
+      "+faststart",
+      REEL_MP4_PATH,
+    ];
+    try {
+      execFileSync(ffmpegBin, args, { stdio: ["ignore", "pipe", "pipe"] });
+      return { ok: true, encoder, stderr: "" };
+    } catch (error) {
+      lastStderr =
+        error && typeof error === "object" && "stderr" in error
+          ? String(error.stderr)
+          : error instanceof Error
+            ? error.message
+            : String(error);
+    }
+  }
+  return { ok: false, encoder: "", stderr: lastStderr };
 }
 
 async function main() {
@@ -937,35 +999,36 @@ async function main() {
     "utf8",
   );
 
-  const ffmpegBin = findFfmpegBinary();
+  const ffmpegBin = resolveFfmpegPath();
   if (!ffmpegBin) {
     console.log(
-      "FFMPEG_STATUS: NOT_FOUND on PATH (set FFMPEG_PATH or install ffmpeg to stitch reel-01-60min-preview.mp4). All 6 vertical 1080x1920 PNG frames + caption.txt + voiceover-script.txt are saved.",
+      "FFMPEG_STATUS: NOT_FOUND on PATH or known Windows directories (set FFMPEG_PATH to stitch reel-01-60min-preview.mp4). All 6 vertical 1080x1920 PNG frames + caption.txt + voiceover-script.txt are saved.",
     );
     return;
   }
 
-  try {
-    stitchReelWithFfmpeg(ffmpegBin);
+  console.log(`FFMPEG_BIN: ${ffmpegBin}`);
+  const stitched = stitchReelWithFfmpeg(ffmpegBin);
+  if (stitched.ok) {
     const mp4Info = await stat(REEL_MP4_PATH);
     console.log(
-      `FFMPEG_STATUS: OK — MP4 rendered: ${REEL_MP4_PATH} (1080x1920, ${mp4Info.size} bytes)`,
+      `FFMPEG_STATUS: OK (encoder=${stitched.encoder}) — MP4 rendered: ${REEL_MP4_PATH} (1080x1920, ${mp4Info.size} bytes)`,
     );
-  } catch (error) {
-    const stderr =
-      error && typeof error === "object" && "stderr" in error
-        ? String(error.stderr)
-        : error instanceof Error
-          ? error.message
-          : String(error);
-    console.error(`FFMPEG_STATUS: FAILED — ${stderr}`);
+  } else {
+    console.error(`FFMPEG_STATUS: FAILED — ${stitched.stderr}`);
     console.log(
       "Kept all 6 vertical 1080x1920 PNG scene frames + caption.txt + voiceover-script.txt.",
     );
   }
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+const isDirectRun =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectRun) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}

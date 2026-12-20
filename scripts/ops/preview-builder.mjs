@@ -1,0 +1,669 @@
+import { readFile, writeFile, mkdir, stat } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "@playwright/test";
+import { escapeHtml } from "./ops-core.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, "../..");
+const PUBLIC_DIR = path.join(REPO_ROOT, "public");
+const MARKETING_ROOT = path.resolve(REPO_ROOT, "../marketing");
+const PREVIEWS_DIR = path.join(MARKETING_ROOT, "previews");
+
+async function toDataUri(filePath, mimeType) {
+  const bytes = await readFile(filePath);
+  return `data:${mimeType};base64,${bytes.toString("base64")}`;
+}
+
+export const PREVIEW_SPECS = [
+  {
+    slug: "the-hair-lounge",
+    theme: "luxury-cream",
+    brandName: "The Hair Lounge",
+    subtitle: "Luxury Salon & Academy",
+    tagline: "Hair, skin, bridal, and certified academy training across Mohali, Chandigarh, and Panchkula.",
+    eyebrow: "TRICITY · SALON & ACADEMY",
+    ctaLabel: "Book on WhatsApp",
+    ctaHref: "https://wa.me/918264442840?text=Hi%20The%20Hair%20Lounge%20team%20%E2%80%94%20I%27d%20like%20to%20book%20an%20appointment%20or%20academy%20consultation.",
+    ctaNote: "Direct WhatsApp booking: +91 8264442840",
+    secondaryLabel: "Explore Academy Programs",
+    secondaryHref: "#academy",
+    servicesTitle: "Signature Services",
+    services: [
+      {
+        num: "01",
+        title: "Hair Styling",
+        desc: "Precision cuts, global colour, keratin treatments, and bespoke hair transformations tailored for every texture.",
+      },
+      {
+        num: "02",
+        title: "Skin & Bridal",
+        desc: "Pre-bridal rituals, HD & airbrush bridal styling, clinical facials, and occasion makeup preparation.",
+      },
+      {
+        num: "03",
+        title: "Grooming",
+        desc: "Executive grooming, beard architecture, scalp care, and refresh packages for daily confidence.",
+      },
+      {
+        num: "04",
+        title: "Academy Programs",
+        desc: "Structured hands-on hair, makeup, and salon mastery tracks for aspiring beauty professionals.",
+      },
+    ],
+    locationsTitle: "Three Tricity Flagships",
+    locationsIntro: "Choose your nearest branch below to request an appointment directly on WhatsApp.",
+    locations: [
+      {
+        city: "Mohali",
+        address: "SCF 57, Phase 3B2, Mohali",
+        badge: "Flagship",
+      },
+      {
+        city: "Chandigarh",
+        address: "SCO 20, Sector 27, Chandigarh",
+        badge: "Salon",
+      },
+      {
+        city: "Panchkula",
+        address: "DSS 238, Sector 25, Panchkula",
+        badge: "Salon",
+      },
+    ],
+    featureBand: {
+      id: "academy",
+      eyebrow: "THE HAIR LOUNGE ACADEMY",
+      title: "Build a career in hair, skin & bridal artistry.",
+      desc: "Practical studio mentoring covering modern cutting, colour theory, bridal styling, and real salon workflow. Message us to check upcoming batch schedules across Mohali, Chandigarh, and Panchkula.",
+      ctaLabel: "Enquire About Batches",
+      ctaHref: "https://wa.me/918264442840?text=Hi%20The%20Hair%20Lounge%20Academy%20%E2%80%94%20please%20share%20upcoming%20course%20details.",
+    },
+  },
+  {
+    slug: "car-detailing-studio-mohali",
+    theme: "obsidian-auto",
+    brandName: "CAR DETAILING STUDIO MOHALI",
+    subtitle: "Automotive Protection & Detailing",
+    tagline: "Dedicated custom-domain showroom concept built to replace temporary subdomains and convert mobile drivers fast.",
+    eyebrow: "SECTOR 48-C MOTOR MARKET · CHANDIGARH",
+    ctaLabel: "Request a Quote",
+    ctaHref: "#book",
+    ctaNote: "Concept demo CTA — connect verified WhatsApp number before launch",
+    secondaryLabel: "Explore Services",
+    secondaryHref: "#services",
+    servicesTitle: "Protection & Detailing Menu",
+    services: [
+      {
+        num: "01",
+        title: "Paint Protection Film (PPF)",
+        desc: "Self-healing optical film shielding bumpers, bonnets, and full exteriors from stone chips and swirl marks.",
+      },
+      {
+        num: "02",
+        title: "Ceramic Coating",
+        desc: "Hydrophobic multi-layer surface protection engineered for deep gloss and effortless washing in Indian conditions.",
+      },
+      {
+        num: "03",
+        title: "Paint Correction",
+        desc: "Multi-stage machine polishing to eliminate oxidation, holograms, and wash scratches safely.",
+      },
+      {
+        num: "04",
+        title: "Interior Detailing",
+        desc: "Deep steam sanitization, leather conditioning, and trim restoration for a crisp factory-fresh cabin.",
+      },
+    ],
+    locationsTitle: "Studio Location",
+    locationsIntro: "Drop by for an in-person paint inspection and tailored package recommendation.",
+    locations: [
+      {
+        city: "Chandigarh / Mohali",
+        address: "Sector 48-C Motor Market, Chandigarh",
+        badge: "Workshop",
+      },
+    ],
+    featureBand: {
+      id: "book",
+      eyebrow: "OWN YOUR DOMAIN · CONVERT MOBILE TRAFFIC",
+      title: "Book a paint inspection & quote.",
+      desc: "On launch, this section connects straight to your confirmed WhatsApp Business number and Google Maps pin so Sector 48-C visitors reach you in one tap.",
+      ctaLabel: "Demo Quote Trigger (Confirm Number)",
+      ctaHref: "#book",
+    },
+    stickyMobileCta: {
+      label: "Get Detailing Quote · Sector 48-C",
+      href: "#book",
+    },
+  },
+  {
+    slug: "q3-detailers",
+    theme: "motorsport-editorial",
+    brandName: "Q3 Detailers",
+    subtitle: "Multi-City Automotive Detailing Network",
+    tagline: "Precision PPF, ceramic protection, and paint correction anchored by our Patiala flagship across Punjab & Haryana.",
+    eyebrow: "PATIALA FLAGSHIP · NORTH INDIA NETWORK",
+    ctaLabel: "Request Instant Estimate",
+    ctaHref: "#estimate",
+    ctaNote: "Concept demo CTA — confirm central WhatsApp routing before live launch",
+    secondaryLabel: "Find Your Studio",
+    secondaryHref: "#studios",
+    servicesTitle: "Detailing Disciplines",
+    services: [
+      {
+        num: "01",
+        title: "PPF Installation",
+        desc: "Edge-wrapped gloss and matte protection films tailored to daily commuters and enthusiast builds.",
+      },
+      {
+        num: "02",
+        title: "Ceramic & Graphene",
+        desc: "Long-term gloss retention, UV resistance, and hydrophobic slickness suited for North Indian highways.",
+      },
+      {
+        num: "03",
+        title: "Paint Restoration",
+        desc: "Controlled correction processes restoring clarity and depth across clear coats.",
+      },
+      {
+        num: "04",
+        title: "Cabin & Glass Care",
+        desc: "Interior deep cleaning, leather protection, and hydrophobic windshield treatments.",
+      },
+    ],
+    locationsTitle: "Multi-City Studio Locator",
+    locationsIntro: "Select your city to inspect studio availability across Punjab & Haryana.",
+    locations: [
+      {
+        city: "Patiala",
+        address: "YPS Road Flagship, Patiala",
+        badge: "Flagship",
+      },
+      { city: "Mohali", address: "Q3 Detailers — Mohali Studio", badge: "Studio" },
+      { city: "Ludhiana", address: "Q3 Detailers — Ludhiana Studio", badge: "Studio" },
+      { city: "Sangrur", address: "Q3 Detailers — Sangrur Studio", badge: "Studio" },
+      { city: "Malerkotla", address: "Q3 Detailers — Malerkotla Studio", badge: "Studio" },
+      { city: "Barnala", address: "Q3 Detailers — Barnala Studio", badge: "Studio" },
+      { city: "Ambala", address: "Q3 Detailers — Ambala Studio", badge: "Studio" },
+      { city: "Bathinda", address: "Q3 Detailers — Bathinda Studio", badge: "Studio" },
+    ],
+    featureBand: {
+      id: "estimate",
+      eyebrow: "INSTANT MOBILE ESTIMATE",
+      title: "Select your city & vehicle segment.",
+      desc: "Connecting all 8 Q3 Detailers studios behind one fast estimate flow ensures Patiala flagship and regional enquiries route cleanly on mobile.",
+      ctaLabel: "Demo Estimate Flow (Confirm Number)",
+      ctaHref: "#estimate",
+    },
+    stickyMobileCta: {
+      label: "Find Studio & Request Estimate",
+      href: "#studios",
+    },
+  },
+];
+
+function themeTokens(theme) {
+  if (theme === "obsidian-auto") {
+    return {
+      bg: "#0c0d10",
+      surface: "#16181e",
+      surfaceAlt: "#1e212a",
+      ink: "#f4f5f7",
+      muted: "#a5acb8",
+      accent: "#d1d5db",
+      accentText: "#0c0d10",
+      signal: "#e05a3f",
+      rule: "rgba(244,245,247,0.14)",
+    };
+  }
+  if (theme === "motorsport-editorial") {
+    return {
+      bg: "#12110f",
+      surface: "#1c1a17",
+      surfaceAlt: "#26231e",
+      ink: "#f5f1ea",
+      muted: "#b5aea1",
+      accent: "#c8371c",
+      accentText: "#ffffff",
+      signal: "#e0694d",
+      rule: "rgba(245,241,234,0.14)",
+    };
+  }
+  return {
+    bg: "#f4efe6",
+    surface: "#fcfaf5",
+    surfaceAlt: "#ebe3d5",
+    ink: "#1a1815",
+    muted: "#5f5a51",
+    accent: "#1a1815",
+    accentText: "#fcfaf5",
+    signal: "#9a3f28",
+    rule: "rgba(26,24,21,0.14)",
+  };
+}
+
+/**
+ * Render a standalone, mobile-responsive bespoke HTML concept preview
+ * with zero external paid CDNs and a mandatory WEBORA concept banner.
+ */
+export function buildClientPreviewHtml(spec, fonts = {}) {
+  const t = themeTokens(spec.theme);
+  const fontFaceCss =
+    fonts.spaceGrotesk && fonts.dmSans
+      ? `
+    @font-face {
+      font-family: "Space Grotesk";
+      src: url("${fonts.spaceGrotesk}") format("woff2");
+      font-weight: 300 700;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "DM Sans";
+      src: url("${fonts.dmSans}") format("woff2");
+      font-weight: 300 700;
+      font-display: swap;
+    }`
+      : "";
+
+  const locationsId = spec.slug === "q3-detailers" ? "studios" : "locations";
+  const hasManyLocations = spec.locations.length > 3;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(spec.brandName)} — Concept Preview by WEBORA</title>
+  <style>
+    ${fontFaceCss}
+    :root {
+      --bg: ${t.bg};
+      --surface: ${t.surface};
+      --surface-alt: ${t.surfaceAlt};
+      --ink: ${t.ink};
+      --muted: ${t.muted};
+      --accent: ${t.accent};
+      --accent-text: ${t.accentText};
+      --signal: ${t.signal};
+      --rule: ${t.rule};
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.55;
+      padding-bottom: ${spec.stickyMobileCta ? "68px" : "0"};
+    }
+    .preview-banner {
+      background: #b3321a;
+      color: #f8f5ef;
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      text-align: center;
+      padding: 8px 16px;
+    }
+    .preview-banner a { color: #fff; text-decoration: underline; }
+    header.nav {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .brand {
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+    .nav-links { display: flex; gap: 18px; align-items: center; }
+    .nav-links a:not(.btn) {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 13px 24px;
+      border-radius: 999px;
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-weight: 600;
+      font-size: 14px;
+      text-decoration: none;
+      background: var(--accent);
+      color: var(--accent-text);
+      border: 1px solid var(--accent);
+      cursor: pointer;
+    }
+    .btn-outline {
+      background: transparent;
+      color: var(--ink);
+      border: 1px solid var(--rule);
+    }
+    main { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+    .hero {
+      padding: 72px 0 64px;
+      border-bottom: 1px solid var(--rule);
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.65fr);
+      gap: 40px;
+      align-items: end;
+    }
+    .eyebrow {
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--signal);
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: clamp(36px, 5.4vw, 66px);
+      line-height: 1.03;
+      letter-spacing: -0.04em;
+      margin-bottom: 18px;
+    }
+    .hero p { font-size: 18px; color: var(--muted); max-width: 640px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+    .cta-note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+    .hero-card {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 12px;
+      padding: 24px;
+    }
+    .hero-card small {
+      display: block;
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--signal);
+      margin-bottom: 8px;
+    }
+    .hero-card strong {
+      display: block;
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 20px;
+      margin-bottom: 6px;
+    }
+    section.block {
+      padding: 64px 0;
+      border-bottom: 1px solid var(--rule);
+    }
+    h2 {
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: clamp(26px, 3.2vw, 40px);
+      letter-spacing: -0.03em;
+      margin-bottom: 12px;
+    }
+    .section-intro { color: var(--muted); max-width: 640px; margin-bottom: 28px; }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card-num {
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--signal);
+      letter-spacing: 0.1em;
+    }
+    .card h3 {
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 20px;
+      letter-spacing: -0.02em;
+    }
+    .card p { font-size: 14px; color: var(--muted); }
+    .loc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(${hasManyLocations ? "220px" : "260px"}, 1fr));
+      gap: 14px;
+    }
+    .loc-card {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 10px;
+      padding: 20px;
+      text-align: left;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .loc-card.active { border-color: var(--signal); background: var(--surface-alt); }
+    .loc-badge {
+      display: inline-block;
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--signal);
+      margin-bottom: 8px;
+    }
+    .feature-band {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-left: 4px solid var(--signal);
+      border-radius: 12px;
+      padding: 40px 36px;
+      margin: 56px 0;
+    }
+    footer {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 28px 24px 44px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .sticky-mobile {
+      display: none;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 12px 16px;
+      background: var(--bg);
+      border-top: 1px solid var(--rule);
+      z-index: 20;
+    }
+    .sticky-mobile .btn { width: 100%; }
+    @media (max-width: 780px) {
+      .hero { grid-template-columns: 1fr; padding: 48px 0 40px; }
+      .nav-links a.hide-sm { display: none; }
+      .sticky-mobile { display: ${spec.stickyMobileCta ? "block" : "none"}; }
+      .feature-band { padding: 28px 22px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="preview-banner">CONCEPT PREVIEW BY WEBORA &mdash; <a href="https://webora.design">webora.design</a></div>
+
+  <header class="nav">
+    <div class="brand">${escapeHtml(spec.brandName)}</div>
+    <nav class="nav-links" aria-label="Preview navigation">
+      <a class="hide-sm" href="#services">Services</a>
+      <a class="hide-sm" href="#${locationsId}">Locations</a>
+      <a class="btn" href="${escapeHtml(spec.ctaHref)}">${escapeHtml(spec.ctaLabel)}</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <div class="eyebrow">${escapeHtml(spec.eyebrow)}</div>
+        <h1>${escapeHtml(spec.brandName)}</h1>
+        <p>${escapeHtml(spec.tagline)}</p>
+        <div class="cta-row">
+          <a class="btn" href="${escapeHtml(spec.ctaHref)}">${escapeHtml(spec.ctaLabel)}</a>
+          <a class="btn btn-outline" href="${escapeHtml(spec.secondaryHref)}">${escapeHtml(spec.secondaryLabel)}</a>
+        </div>
+        <div class="cta-note">${escapeHtml(spec.ctaNote)}</div>
+      </div>
+      <aside class="hero-card">
+        <small>Primary Focus</small>
+        <strong>${escapeHtml(spec.subtitle)}</strong>
+        <p style="font-size:14px;color:var(--muted);margin-bottom:14px">Mobile-first layout engineered to turn local discovery into direct enquiries.</p>
+        <small>Flagship Location</small>
+        <div style="font-size:15px;font-weight:600">${escapeHtml(spec.locations[0].address)}</div>
+      </aside>
+    </section>
+
+    <section class="block" id="services">
+      <div class="eyebrow">Services</div>
+      <h2>${escapeHtml(spec.servicesTitle)}</h2>
+      <div class="grid-4" style="margin-top:24px">
+        ${spec.services
+          .map(
+            (svc) => `<article class="card">
+          <div class="card-num">${escapeHtml(svc.num)}</div>
+          <h3>${escapeHtml(svc.title)}</h3>
+          <p>${escapeHtml(svc.desc)}</p>
+        </article>`,
+          )
+          .join("\n        ")}
+      </div>
+    </section>
+
+    <section class="block" id="${locationsId}">
+      <div class="eyebrow">Locations</div>
+      <h2>${escapeHtml(spec.locationsTitle)}</h2>
+      <p class="section-intro">${escapeHtml(spec.locationsIntro)}</p>
+      <div class="loc-grid">
+        ${spec.locations
+          .map(
+            (loc, i) => `<button type="button" class="loc-card${i === 0 ? " active" : ""}" data-city="${escapeHtml(loc.city)}">
+          <span class="loc-badge">${escapeHtml(loc.badge)}</span>
+          <div style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700">${escapeHtml(loc.city)}</div>
+          <div style="font-size:13px;color:var(--muted);margin-top:4px">${escapeHtml(loc.address)}</div>
+        </button>`,
+          )
+          .join("\n        ")}
+      </div>
+    </section>
+
+    <section class="feature-band" id="${escapeHtml(spec.featureBand.id)}">
+      <div class="eyebrow">${escapeHtml(spec.featureBand.eyebrow)}</div>
+      <h2>${escapeHtml(spec.featureBand.title)}</h2>
+      <p class="section-intro" style="margin-bottom:22px">${escapeHtml(spec.featureBand.desc)}</p>
+      <a class="btn" href="${escapeHtml(spec.featureBand.ctaHref)}">${escapeHtml(spec.featureBand.ctaLabel)}</a>
+    </section>
+  </main>
+
+  <footer>
+    <span>${escapeHtml(spec.brandName)} &middot; ${escapeHtml(spec.locations[0].address)}</span>
+    <span>Concept preview prepared by WEBORA &middot; webora.design</span>
+  </footer>
+
+  ${
+    spec.stickyMobileCta
+      ? `<div class="sticky-mobile"><a class="btn" href="${escapeHtml(spec.stickyMobileCta.href)}">${escapeHtml(spec.stickyMobileCta.label)}</a></div>`
+      : ""
+  }
+
+  <script>
+    document.addEventListener("click", function (event) {
+      var card = event.target.closest(".loc-card");
+      if (!card) return;
+      document.querySelectorAll(".loc-card").forEach(function (el) { el.classList.remove("active"); });
+      card.classList.add("active");
+    });
+  </script>
+</body>
+</html>
+`;
+}
+
+async function main() {
+  await mkdir(PREVIEWS_DIR, { recursive: true });
+  const fonts = {
+    spaceGrotesk: await toDataUri(
+      path.join(PUBLIC_DIR, "fonts", "space-grotesk-latin.woff2"),
+      "font/woff2",
+    ),
+    dmSans: await toDataUri(
+      path.join(PUBLIC_DIR, "fonts", "dm-sans-latin.woff2"),
+      "font/woff2",
+    ),
+  };
+
+  const browser = await chromium.launch();
+  try {
+    for (const spec of PREVIEW_SPECS) {
+      const folder = path.join(PREVIEWS_DIR, spec.slug);
+      await mkdir(folder, { recursive: true });
+      const htmlPath = path.join(folder, "index.html");
+      const desktopPng = path.join(folder, "preview-desktop.png");
+      const mobilePng = path.join(folder, "preview-mobile.png");
+
+      const html = buildClientPreviewHtml(spec, fonts);
+      await writeFile(htmlPath, html, "utf8");
+
+      const desktopPage = await browser.newPage({
+        viewport: { width: 1440, height: 900 },
+        deviceScaleFactor: 1,
+      });
+      await desktopPage.setContent(html, { waitUntil: "load" });
+      await desktopPage.evaluate(() => document.fonts.ready);
+      await desktopPage.screenshot({ path: desktopPng, fullPage: false });
+      await desktopPage.close();
+
+      const mobilePage = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 1,
+      });
+      await mobilePage.setContent(html, { waitUntil: "load" });
+      await mobilePage.evaluate(() => document.fonts.ready);
+      await mobilePage.screenshot({ path: mobilePng, fullPage: false });
+      await mobilePage.close();
+
+      const [hi, di, mi] = await Promise.all([
+        stat(htmlPath),
+        stat(desktopPng),
+        stat(mobilePng),
+      ]);
+      console.log(
+        `Preview built [${spec.slug}]: index.html (${hi.size} B) | preview-desktop.png (${di.size} B) | preview-mobile.png (${mi.size} B)`,
+      );
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+const isDirectRun =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectRun) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  });
+}

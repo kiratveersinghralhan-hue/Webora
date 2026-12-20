@@ -1257,6 +1257,7 @@ export function buildOpsDashboardHtml({
   redditQueue = [],
   proposals = [],
   mediaStatus = {},
+  previewMap = {},
   syncStatus = "LOCAL_CRM_ONLY",
 } = {}) {
   const isCalendarApproved = (r) =>
@@ -1612,6 +1613,17 @@ export function buildOpsDashboardHtml({
                   const links = buildOutreachLinks(lead);
                   const msgId = `lead-msg-${idx}`;
                   const markId = `lead-mark-${idx}`;
+                  const previewId = `lead-preview-${idx}`;
+                  const leadSlug = slugify(lead.business_name);
+                  const previewInfo =
+                    previewMap[leadSlug] ||
+                    Object.entries(previewMap).find(
+                      ([key]) =>
+                        leadSlug === key ||
+                        leadSlug.startsWith(`${key}-`) ||
+                        key.startsWith(`${leadSlug}-`),
+                    )?.[1] ||
+                    null;
                   const verifyBadge = lead.human_approved
                     ? `<span class="badge-pill ok">Approved</span>`
                     : `<span class="badge-pill amber">VERIFY ON PHONE</span>`;
@@ -1634,9 +1646,12 @@ export function buildOpsDashboardHtml({
                     <td style="min-width:340px">
                       <pre class="draft" id="${msgId}">${escapeHtml(lead.outreach_draft)}</pre>
                       <textarea hidden id="${markId}">${escapeHtml(links.markSentCmd)}</textarea>
+                      ${previewInfo ? `<textarea hidden id="${previewId}">${escapeHtml(previewInfo.desktopPngPath)}</textarea>` : ""}
                       <div class="action-stack">
                         ${links.whatsappUrl ? `<a class="btn btn-wa" href="${escapeHtml(links.whatsappUrl)}" target="_blank" rel="noopener noreferrer">Open WhatsApp &nearr;</a>` : ""}
                         ${links.mailtoUrl ? `<a class="btn btn-mail" href="${escapeHtml(links.mailtoUrl)}">Open Email &nearr;</a>` : ""}
+                        ${previewInfo ? `<a class="btn btn-signal" href="${escapeHtml(previewInfo.htmlRelPath)}" target="_blank" rel="noopener noreferrer">Open Preview &nearr;</a>` : ""}
+                        ${previewInfo ? `<button type="button" class="btn" data-copy-target="${previewId}">Copy Preview PNG</button>` : ""}
                         <button type="button" class="btn" data-copy-target="${msgId}">Copy Message</button>
                         <button type="button" class="btn" data-copy-target="${markId}">Mark Sent?</button>
                       </div>

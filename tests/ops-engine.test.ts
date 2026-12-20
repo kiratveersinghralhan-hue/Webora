@@ -19,6 +19,11 @@ import {
   buildOnboardingDocuments,
   buildEveningDigest,
 } from "../scripts/ops/ops-core.mjs";
+import { resolveFfmpegPath } from "../scripts/ops/media-renderer.mjs";
+import {
+  PREVIEW_SPECS,
+  buildClientPreviewHtml,
+} from "../scripts/ops/preview-builder.mjs";
 
 describe("ops-core: domain normalization and CSV round-trip", () => {
   it("normalizes URLs, strips www/paths/queries, and rejects invalid hosts", () => {
@@ -643,5 +648,67 @@ describe("ops-core: subdomain, placeholder detection, contact-page merge, and 1-
     expect(dashboard).toContain("Copy Reply");
     expect(dashboard).toContain("../carousels/carousel-01-60min-preview/slide-01.png");
     expect(dashboard).not.toMatch(/SUPABASE_SERVICE_ROLE_KEY|META_PAGE_ACCESS_TOKEN|YOUTUBE_CLIENT_SECRET/);
+  });
+});
+
+describe("ops-core: ffmpeg resolution, client preview builder, and dashboard preview links", () => {
+  it("resolves explicit FFMPEG_PATH overrides and returns empty string when absent", () => {
+    expect(
+      resolveFfmpegPath({
+        env: { FFMPEG_PATH: "D:\\Development\\Webora\\repo\\package.json" },
+        skipSystemSearch: true,
+      }),
+    ).toBe("D:\\Development\\Webora\\repo\\package.json");
+
+    expect(
+      resolveFfmpegPath({
+        env: { FFMPEG_PATH: "Z:\\definitely-missing\\ffmpeg.exe" },
+        skipSystemSearch: true,
+      }),
+    ).toBe("");
+  });
+
+  it("generates safe, banner-marked bespoke previews with zero leaked template placeholder names", () => {
+    const html = buildClientPreviewHtml({
+      ...PREVIEW_SPECS[0],
+      brandName: 'The Hair Lounge <Test>',
+    });
+    expect(html).toContain("CONCEPT PREVIEW BY WEBORA");
+    expect(html).toContain("webora.design");
+    expect(html).toContain("The Hair Lounge &lt;Test&gt;");
+    expect(html).not.toContain("The Hair Lounge <Test>");
+    expect(html).not.toMatch(/lily taylor|olivia smith|lorem ipsum/i);
+    expect(html).toContain("SCF 57, Phase 3B2");
+    expect(html).toContain("SCO 20, Sector 27");
+    expect(html).toContain("DSS 238, Sector 25");
+  });
+
+  it("renders Open Preview and Copy Preview PNG controls inside buildOpsDashboardHtml when previewMap matches a lead", () => {
+    const dashboard = buildOpsDashboardHtml({
+      dateStr: "2026-12-21",
+      leads: [
+        {
+          business_name: "The Hair Lounge - Luxury Salon & Academy",
+          website_url: "https://thehairloungesalon.com/",
+          public_contact: "8264442840",
+          lead_score: 80,
+          pipeline_stage: "QUALIFIED",
+          identified_problem: "Unreachable during check",
+          outreach_draft: "Hi team — preview ready.",
+          human_approved: false,
+        },
+      ],
+      previewMap: {
+        "the-hair-lounge": {
+          htmlRelPath: "../previews/the-hair-lounge/index.html",
+          desktopPngPath:
+            "D:\\Development\\Webora\\marketing\\previews\\the-hair-lounge\\preview-desktop.png",
+        },
+      },
+    });
+    expect(dashboard).toContain("Open Preview &nearr;");
+    expect(dashboard).toContain("../previews/the-hair-lounge/index.html");
+    expect(dashboard).toContain("Copy Preview PNG");
+    expect(dashboard).toContain("preview-desktop.png");
   });
 });

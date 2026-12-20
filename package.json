@@ -17,7 +17,8 @@
     "ops:publish": "node scripts/ops/social-publisher.mjs",
     "ops:propose": "node scripts/ops/proposal-generator.mjs",
     "ops:onboard": "node scripts/ops/onboarding-generator.mjs",
-    "ops:routine": "node scripts/ops/daily-routine.mjs"
+    "ops:routine": "node scripts/ops/daily-routine.mjs",
+    "ops:media": "node scripts/ops/media-renderer.mjs"
   },
   "dependencies": {
     "gsap": "3.15.0",

@@ -26,6 +26,17 @@ const REDDIT_QUEUE_PATH = path.join(
 const PROPOSALS_DIR = path.join(MARKETING_ROOT, "proposals");
 const DASHBOARD_DIR = path.join(MARKETING_ROOT, "dashboard");
 const REPORTS_DIR = path.join(MARKETING_ROOT, "reports");
+const CAROUSEL_01_DIR = path.join(
+  MARKETING_ROOT,
+  "carousels",
+  "carousel-01-60min-preview",
+);
+const REEL_01_DIR = path.join(MARKETING_ROOT, "reels", "reel-01-60min-preview");
+const REEL_01_MP4 = path.join(
+  MARKETING_ROOT,
+  "reels",
+  "reel-01-60min-preview.mp4",
+);
 
 function getArg(flag, fallback) {
   const index = process.argv.indexOf(flag);
@@ -107,6 +118,39 @@ async function main() {
     ? (await readdir(PROPOSALS_DIR)).filter((name) => name.endsWith(".md"))
     : [];
 
+  const carouselSlides = [];
+  for (let i = 1; i <= 6; i++) {
+    const fileName = `slide-${String(i).padStart(2, "0")}.png`;
+    if (existsSync(path.join(CAROUSEL_01_DIR, fileName))) {
+      carouselSlides.push(
+        `../carousels/carousel-01-60min-preview/${fileName}`,
+      );
+    }
+  }
+  const carouselCaptionPath = path.join(CAROUSEL_01_DIR, "caption.txt");
+  const carouselCaption = existsSync(carouselCaptionPath)
+    ? (await readFile(carouselCaptionPath, "utf8")).trim()
+    : "";
+
+  const reelFrames = [];
+  for (let i = 1; i <= 6; i++) {
+    const fileName = `scene-${String(i).padStart(2, "0")}.png`;
+    if (existsSync(path.join(REEL_01_DIR, fileName))) {
+      reelFrames.push(`../reels/reel-01-60min-preview/${fileName}`);
+    }
+  }
+  const reelCaptionPath = path.join(REEL_01_DIR, "caption.txt");
+  const reelCaption = existsSync(reelCaptionPath)
+    ? (await readFile(reelCaptionPath, "utf8")).trim()
+    : "";
+  const mediaStatus = {
+    carouselSlides,
+    carouselCaption,
+    reelMp4Available: existsSync(REEL_01_MP4),
+    reelFrames,
+    reelCaption,
+  };
+
   const { remoteLeads, remoteEnquiries, syncStatus } =
     await fetchSupabaseRecords(env);
   const leads = Array.isArray(remoteLeads) ? remoteLeads : localLeads;
@@ -125,6 +169,7 @@ async function main() {
     leads,
     redditQueue,
     proposals,
+    mediaStatus,
     syncStatus,
   });
 

@@ -4,6 +4,8 @@ export interface HtmlSignals {
   fetchError: string;
   finalUrl: string;
   isHttps: boolean;
+  isFreeSubdomain: boolean;
+  freeSubdomainProvider: string;
   title: string;
   hasTitle: boolean;
   metaDescription: string;
@@ -14,6 +16,10 @@ export interface HtmlSignals {
   hasFormElement: boolean;
   hasBookingOrEnquiryCta: boolean;
   hasAnyConversionCta: boolean;
+  hasPlaceholderContent: boolean;
+  placeholderMatches: string[];
+  contactPageChecked?: boolean;
+  contactPageUrl?: string;
   byteLength: number;
   latencyMs: number;
   isBloated: boolean;
@@ -164,12 +170,35 @@ export function evaluatePublishReadiness(
 export function buildProposalDocuments(
   params?: ProposalInput,
 ): ProposalDocumentsResult;
+export function detectFreeSubdomain(rawUrl: string | null | undefined): {
+  isFreeSubdomain: boolean;
+  freeSubdomainProvider: string;
+};
+export function mergeContactPageSignals(
+  homeSignals: HtmlSignals,
+  contactSignals: HtmlSignals | null | undefined,
+): HtmlSignals;
+export function extractIndianPhoneDigits(contactStr?: string | null): string;
+export function extractEmailAddress(contactStr?: string | null): string;
+export function buildOutreachLinks(lead: Partial<CrmLead>): {
+  whatsappUrl: string;
+  mailtoUrl: string;
+  markSentCmd: string;
+};
+export interface DashboardMediaStatus {
+  carouselSlides?: string[];
+  carouselCaption?: string;
+  reelMp4Available?: boolean;
+  reelFrames?: string[];
+  reelCaption?: string;
+}
 export function buildOpsDashboardHtml(params: {
   dateStr: string;
   calendarRows?: CalendarRow[];
   leads?: CrmLead[];
   redditQueue?: RedditQueueItem[];
   proposals?: string[];
+  mediaStatus?: DashboardMediaStatus;
   syncStatus?: string;
 }): string;
 

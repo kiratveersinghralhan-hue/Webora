@@ -2,12 +2,14 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { chromium } from "@playwright/test";
 import {
   parseCsv,
   stringifyCsv,
   loadLocalEnv,
   normalizeDomain,
   analyzeHtmlSignals,
+  mergeContactPageSignals,
   scoreLead,
   deduplicateLeads,
 } from "./ops-core.mjs";
@@ -49,9 +51,13 @@ function getArg(flag, fallback) {
     : fallback;
 }
 
+function hasFlag(flag) {
+  return process.argv.includes(flag);
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function fetchPublicWebsite(rawUrl) {
+async function fetchPublicWebsiteHttp(rawUrl) {
   const domain = normalizeDomain(rawUrl);
   if (!domain) {
     return { html: "", meta: { status: 0, fetchError: "no_url" } };
@@ -100,6 +106,121 @@ async function fetchPublicWebsite(rawUrl) {
         fetchError: error instanceof Error ? error.message : "fetch_failed",
       },
     };
+  }
+}
+
+async function findSecondaryContactLink(page, baseUrl) {
+  try {
+    const origin = new URL(baseUrl).origin;
+    const links = await page.evaluate(() =>
+      Array.from(document.querySelectorAll("a[href]")).map((a) => ({
+        href: a.getAttribute("href") || "",
+        text: (a.textContent || "").trim(),
+      })),
+    );
+    for (const item of links) {
+      if (!item.href || /^(mailto:|tel:|javascript:|#)/i.test(item.href)) {
+        continue;
+      }
+      let resolved;
+      try {
+        resolved = new URL(item.href, baseUrl);
+      } catch {
+        continue;
+      }
+      if (resolved.origin !== origin) continue;
+      if (resolved.pathname === new URL(baseUrl).pathname) continue;
+      if (
+        /\/(?:contact|book|booking|appointment|track|enquire|enquiry|get-in-touch)/i.test(
+          resolved.pathname,
+        ) ||
+        /\b(?:contact|book|appointment|track)\b/i.test(item.text)
+      ) {
+        return resolved.toString();
+      }
+    }
+  } catch {
+    // Ignore link inspection errors
+  }
+  return "";
+}
+
+async function auditWebsiteWithPlaywright(browser, rawUrl) {
+  const domain = normalizeDomain(rawUrl);
+  if (!domain) {
+    return analyzeHtmlSignals("", { status: 0, fetchError: "no_url" });
+  }
+  if (domain.endsWith(".example") || domain === "example.invalid") {
+    return analyzeHtmlSignals("", {
+      status: 0,
+      finalUrl: rawUrl,
+      fetchError: "reserved_example_domain_offline",
+    });
+  }
+
+  const target = /^[a-z][a-z0-9+.-]*:\/\//i.test(rawUrl)
+    ? rawUrl
+    : `https://${rawUrl}`;
+  const context = await browser.newContext({
+    userAgent: "WeboraSiteAudit/1.0 (+https://webora.design)",
+    viewport: { width: 1440, height: 900 },
+    ignoreHTTPSErrors: false,
+  });
+  const page = await context.newPage();
+  const started = performance.now();
+
+  try {
+    const response = await page.goto(target, {
+      waitUntil: "domcontentloaded",
+      timeout: 12000,
+    });
+    await page.waitForLoadState("networkidle", { timeout: 2500 }).catch(() => {});
+    await page.waitForTimeout(800);
+    const html = await page.content();
+    const finalUrl = page.url() || target;
+    let signals = analyzeHtmlSignals(html, {
+      status: response ? response.status() : 200,
+      finalUrl,
+      latencyMs: Math.round(performance.now() - started),
+      byteLength: Buffer.byteLength(html, "utf8"),
+    });
+
+    if (
+      signals.reachable &&
+      (!signals.hasFormElement || !signals.hasBookingOrEnquiryCta)
+    ) {
+      const contactUrl = await findSecondaryContactLink(page, finalUrl);
+      if (contactUrl) {
+        try {
+          const contactRes = await page.goto(contactUrl, {
+            waitUntil: "domcontentloaded",
+            timeout: 12000,
+          });
+          await page
+            .waitForLoadState("networkidle", { timeout: 2000 })
+            .catch(() => {});
+          const contactHtml = await page.content();
+          const contactSignals = analyzeHtmlSignals(contactHtml, {
+            status: contactRes ? contactRes.status() : 200,
+            finalUrl: page.url() || contactUrl,
+          });
+          signals = mergeContactPageSignals(signals, contactSignals);
+        } catch {
+          // Keep homepage signals when secondary route times out
+        }
+      }
+    }
+
+    return signals;
+  } catch (error) {
+    return analyzeHtmlSignals("", {
+      status: 0,
+      finalUrl: target,
+      latencyMs: Math.round(performance.now() - started),
+      fetchError: error instanceof Error ? error.message : "navigation_failed",
+    });
+  } finally {
+    await context.close();
   }
 }
 
@@ -169,6 +290,7 @@ async function syncLeadsToSupabase(env, leads, auditedCount) {
 
 async function main() {
   const inputPath = path.resolve(getArg("--input", DEFAULT_INPUT));
+  const useRender = !hasFlag("--no-render");
   if (!existsSync(inputPath)) {
     throw new Error(`Prospect input CSV not found: ${inputPath}`);
   }
@@ -180,21 +302,40 @@ async function main() {
     ? JSON.parse(await readFile(CRM_JSON_PATH, "utf8"))
     : [];
 
-  const audited = [];
-  for (let i = 0; i < prospects.length; i++) {
-    const prospect = prospects[i];
-    if (i > 0 && prospect.website_url && !normalizeDomain(prospect.website_url).endsWith(".example")) {
-      await sleep(1500);
+  let browser = null;
+  let auditMode = "HTTP_FETCH";
+  if (useRender) {
+    try {
+      browser = await chromium.launch();
+      auditMode = "PLAYWRIGHT_RENDERED_DOM";
+    } catch {
+      auditMode = "HTTP_FETCH_FALLBACK";
     }
-    const { html, meta } = await fetchPublicWebsite(prospect.website_url);
-    const signals = analyzeHtmlSignals(html, meta);
-    const scored = scoreLead(signals, prospect);
-    audited.push({
-      ...prospect,
-      ...scored,
-      source: "WEBSITE_AUDIT",
-      human_approved: false,
-    });
+  }
+
+  const audited = [];
+  try {
+    for (let i = 0; i < prospects.length; i++) {
+      const prospect = prospects[i];
+      const domain = normalizeDomain(prospect.website_url);
+      if (i > 0 && domain && !domain.endsWith(".example")) {
+        await sleep(1500);
+      }
+      const signals = browser
+        ? await auditWebsiteWithPlaywright(browser, prospect.website_url)
+        : await fetchPublicWebsiteHttp(prospect.website_url).then(({ html, meta }) =>
+            analyzeHtmlSignals(html, meta),
+          );
+      const scored = scoreLead(signals, prospect);
+      audited.push({
+        ...prospect,
+        ...scored,
+        source: "WEBSITE_AUDIT",
+        human_approved: false,
+      });
+    }
+  } finally {
+    if (browser) await browser.close();
   }
 
   const merged = deduplicateLeads(existingLeads, audited);
@@ -203,7 +344,7 @@ async function main() {
 
   const syncMode = await syncLeadsToSupabase(env, merged, audited.length);
   console.log(
-    `Audited ${audited.length} prospect(s) -> ${merged.length} deduplicated CRM lead(s) saved to ${CRM_JSON_PATH} [${syncMode}].`,
+    `Audited ${audited.length} prospect(s) [${auditMode}] -> ${merged.length} deduplicated CRM lead(s) saved to ${CRM_JSON_PATH} [${syncMode}].`,
   );
 }
 

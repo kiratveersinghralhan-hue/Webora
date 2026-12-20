@@ -122,11 +122,82 @@ export function normalizeDomain(rawUrl) {
   }
 }
 
+const FREE_SUBDOMAIN_HOSTS = [
+  "grexa.site",
+  "blogspot.com",
+  "wixsite.com",
+  "wordpress.com",
+  "weebly.com",
+  "sites.google.com",
+  "business.site",
+  "carrd.co",
+];
+
+const PLACEHOLDER_TERMS = [
+  "lorem ipsum",
+  "lily taylor",
+  "olivia smith",
+  "ava brown",
+  "amelia jones",
+  "john doe",
+  "example.com",
+];
+
 /**
- * Extract technical, SEO, mobile, and conversion signals from raw HTML and HTTP metadata.
+ * Detect whether a URL or domain sits on a free/temporary hosting subdomain.
+ */
+export function detectFreeSubdomain(rawUrl) {
+  const domain = normalizeDomain(rawUrl);
+  if (!domain) return { isFreeSubdomain: false, freeSubdomainProvider: "" };
+  for (const host of FREE_SUBDOMAIN_HOSTS) {
+    if (domain === host || domain.endsWith(`.${host}`)) {
+      return { isFreeSubdomain: true, freeSubdomainProvider: host };
+    }
+  }
+  return { isFreeSubdomain: false, freeSubdomainProvider: "" };
+}
+
+/**
+ * Merge CTA/conversion signals discovered on a secondary /contact, /book, or
+ * /track page into homepage signals so multi-page/JS sites avoid false flags.
+ */
+export function mergeContactPageSignals(homeSignals, contactSignals) {
+  if (!contactSignals || !contactSignals.reachable) return homeSignals;
+  const hasWhatsappCta = Boolean(
+    homeSignals.hasWhatsappCta || contactSignals.hasWhatsappCta,
+  );
+  const hasPhoneOrEmailCta = Boolean(
+    homeSignals.hasPhoneOrEmailCta || contactSignals.hasPhoneOrEmailCta,
+  );
+  const hasFormElement = Boolean(
+    homeSignals.hasFormElement || contactSignals.hasFormElement,
+  );
+  const hasBookingOrEnquiryCta = Boolean(
+    homeSignals.hasBookingOrEnquiryCta || contactSignals.hasBookingOrEnquiryCta,
+  );
+  return {
+    ...homeSignals,
+    hasWhatsappCta,
+    hasPhoneOrEmailCta,
+    hasFormElement,
+    hasBookingOrEnquiryCta,
+    hasAnyConversionCta:
+      hasWhatsappCta || hasBookingOrEnquiryCta || hasPhoneOrEmailCta,
+    contactPageChecked: true,
+    contactPageUrl: contactSignals.finalUrl || "",
+  };
+}
+
+/**
+ * Extract technical, SEO, mobile, placeholder, subdomain, and conversion signals
+ * from raw or Playwright-rendered HTML and HTTP metadata.
  */
 export function analyzeHtmlSignals(html, responseMeta = {}) {
   const source = String(html ?? "");
+  const visibleSource = source
+    .replace(/<script\b[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style\b[\s\S]*?<\/style>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ");
   const status = Number(responseMeta.status ?? (source ? 200 : 0));
   const fetchError = responseMeta.fetchError
     ? String(responseMeta.fetchError)
@@ -136,6 +207,9 @@ export function analyzeHtmlSignals(html, responseMeta = {}) {
   const isHttps = finalUrl
     ? /^https:\/\//i.test(finalUrl)
     : Boolean(responseMeta.isHttps);
+
+  const { isFreeSubdomain, freeSubdomainProvider } =
+    detectFreeSubdomain(finalUrl);
 
   const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(source);
   const title = titleMatch
@@ -157,16 +231,30 @@ export function analyzeHtmlSignals(html, responseMeta = {}) {
 
   const hasViewport = /<meta\b[^>]*name=["']viewport["'][^>]*>/i.test(source);
   const hasWhatsappCta =
-    /(?:wa\.me\/|api\.whatsapp\.com|whatsapp\.com\/send)/i.test(source);
+    /(?:wa\.me\/|api\.whatsapp\.com|whatsapp\.com\/send|\bwhatsapp\b)/i.test(
+      source,
+    );
   const hasPhoneOrEmailCta = /(?:href=["'](?:tel:|mailto:))/i.test(source);
   const hasFormElement = /<form\b/i.test(source);
   const hasBookingOrEnquiryCta =
     hasFormElement ||
-    /(?:book\s+(?:now|an?\s+appointment|consultation)|get\s+a\s+quote|request\s+(?:a\s+)?quote|start\s+a\s+project|enquire\s+now|schedule\s+a\s+call|calendly\.com|add\s+to\s+cart)/i.test(
+    /(?:book\s+(?:now|online|an?\s+appointment|consultation)|get\s+a\s+quote|request\s+(?:a\s+)?quote|start\s+a\s+project|enquire\s+now|schedule\s+a\s+call|calendly\.com|add\s+to\s+cart|track\s+your|\bappointment\b|\bcontact\s+us\b|type=["']submit["']|role=["']button["'][^>]*>(?:[^<]*(?:book|contact|enquir|call|whatsapp|track)))/i.test(
       source,
     );
   const hasAnyConversionCta =
     hasWhatsappCta || hasBookingOrEnquiryCta || hasPhoneOrEmailCta;
+
+  const placeholderMatches = [];
+  if (reachable && visibleSource) {
+    const plainText = visibleSource.replace(/<[^>]+>/g, " ");
+    for (const term of PLACEHOLDER_TERMS) {
+      const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(`\\b${escaped}\\b`, "i");
+      const found = re.exec(plainText);
+      if (found) placeholderMatches.push(found[0]);
+    }
+  }
+  const hasPlaceholderContent = placeholderMatches.length > 0;
 
   const byteLength =
     typeof responseMeta.byteLength === "number"
@@ -182,6 +270,8 @@ export function analyzeHtmlSignals(html, responseMeta = {}) {
     fetchError,
     finalUrl,
     isHttps,
+    isFreeSubdomain,
+    freeSubdomainProvider,
     title,
     hasTitle,
     metaDescription,
@@ -192,6 +282,8 @@ export function analyzeHtmlSignals(html, responseMeta = {}) {
     hasFormElement,
     hasBookingOrEnquiryCta,
     hasAnyConversionCta,
+    hasPlaceholderContent,
+    placeholderMatches,
     byteLength,
     latencyMs,
     isBloated,
@@ -232,7 +324,15 @@ export function scoreLead(signals, prospect = {}) {
     String(prospect.public_contact ?? "").trim() ||
       String(prospect.social_profile ?? "").trim(),
   );
-  const hasWebsiteUrl = Boolean(normalizeDomain(prospect.website_url));
+  const domain = normalizeDomain(prospect.website_url);
+  const hasWebsiteUrl = Boolean(domain);
+  const subdomainCheck = detectFreeSubdomain(prospect.website_url);
+  const isFreeSubdomain = Boolean(
+    signals.isFreeSubdomain || subdomainCheck.isFreeSubdomain,
+  );
+  const placeholderMatches = Array.isArray(signals.placeholderMatches)
+    ? signals.placeholderMatches
+    : [];
 
   const problems = [];
   let score = 20 + (hasContactSignal ? 8 : 0);
@@ -245,9 +345,22 @@ export function scoreLead(signals, prospect = {}) {
   } else if (!signals.reachable) {
     score = 72 + (hasContactSignal ? 8 : 0);
     problems.push(
-      `Public website (${normalizeDomain(prospect.website_url)}) is unreachable or returning an error`,
+      `Public website (${domain}) is unreachable or returning an error`,
     );
   } else {
+    if (placeholderMatches.length > 0) {
+      score += 30;
+      const quoted = placeholderMatches.map((m) => `"${m}"`).join(", ");
+      problems.push(
+        `PLACEHOLDER_CONTENT: Leaked template placeholder text detected on live page (${quoted})`,
+      );
+    }
+    if (isFreeSubdomain) {
+      score += 25;
+      problems.push(
+        `FREE_SUBDOMAIN: Hosted on a free temporary subdomain (${domain}) instead of a dedicated custom domain`,
+      );
+    }
     if (!signals.isHttps) {
       score += 18;
       problems.push("Website loads over insecure HTTP (browser 'Not Secure' warning)");
@@ -256,16 +369,24 @@ export function scoreLead(signals, prospect = {}) {
       score += 24;
       problems.push("Missing mobile viewport tag (desktop layout shrinks on smartphones)");
     }
-    if (!signals.hasBookingOrEnquiryCta && !signals.hasWhatsappCta) {
+    if (
+      !signals.hasBookingOrEnquiryCta &&
+      !signals.hasWhatsappCta &&
+      !signals.hasPhoneOrEmailCta
+    ) {
       score += 22;
-      problems.push("No direct online enquiry form, booking button, or WhatsApp CTA");
-    } else if (!signals.hasBookingOrEnquiryCta) {
+      problems.push("No verified direct enquiry form, booking button, or WhatsApp CTA on homepage");
+    } else if (!signals.hasBookingOrEnquiryCta && !signals.hasWhatsappCta) {
       score += 10;
-      problems.push("No structured on-page enquiry or booking form alongside contact links");
+      problems.push("No direct WhatsApp or online booking button alongside phone/email links");
     }
     if (!signals.hasTitle || !signals.hasMetaDescription) {
       score += 12;
-      problems.push("Incomplete Google search metadata (title or meta description missing)");
+      problems.push(
+        !signals.hasMetaDescription && signals.hasTitle
+          ? "Missing meta description for Google search snippets"
+          : "Incomplete Google search metadata (title or meta description missing)",
+      );
     }
     if (signals.isSlow || signals.isBloated) {
       score += 12;
@@ -282,21 +403,30 @@ export function scoreLead(signals, prospect = {}) {
     problems.length > 0
       ? problems.join("; ")
       : "Core technical, mobile, and conversion checks look healthy";
-  const recommended_service = chooseRecommendedService(
-    prospect.industry,
-    problems,
-    hasWebsiteUrl && signals.reachable,
-  );
+  const recommended_service = isFreeSubdomain
+    ? "Landing pages"
+    : chooseRecommendedService(
+        prospect.industry,
+        problems,
+        hasWebsiteUrl && signals.reachable,
+      );
 
-  const primaryObservation =
-    problems.length > 0
-      ? problems[0].charAt(0).toLowerCase() + problems[0].slice(1)
-      : "an opportunity to sharpen your online enquiry flow";
+  let draftObservation;
+  if (placeholderMatches.length > 0) {
+    draftObservation = `template placeholder text (${placeholderMatches.map((m) => `"${m}"`).join(", ")}) is still visible on the live page`;
+  } else if (isFreeSubdomain) {
+    draftObservation = `your site is currently hosted on a free subdomain (${domain}) rather than your own custom domain`;
+  } else if (problems.length > 0) {
+    draftObservation =
+      problems[0].charAt(0).toLowerCase() + problems[0].slice(1);
+  } else {
+    draftObservation = "an opportunity to sharpen your online enquiry flow";
+  }
 
   const draftBody =
     problems.length > 0
-      ? `Hi ${cleanName} team — I visited your online presence while reviewing ${prospect.industry || "local"} businesses${prospect.location ? ` in ${prospect.location}` : ""} and noticed ${primaryObservation}. At Webora (https://webora.design), we design fast, mobile-first ${recommended_service.toLowerCase()} built around clear customer enquiries—and once we discuss a quick brief, we show your first live preview in under 60 minutes with same-day completion. Happy to share two concrete layout suggestions if useful.`
-      : `Hi ${cleanName} team — reviewed your website and liked how cleanly it runs. If you ever plan a seasonal landing page or interactive product showcase, Webora (https://webora.design) delivers a custom live preview in under 60 minutes once we discuss your brief.`;
+      ? `Hi ${cleanName} team — I visited your site while reviewing ${prospect.industry || "local"} businesses${prospect.location ? ` in ${prospect.location}` : ""} and noticed ${draftObservation}. At Webora (https://webora.design), we build fast, mobile-first ${recommended_service.toLowerCase()} with clean conversion paths—and after a quick 10-minute brief, we show your first live preview in under 60 minutes. Happy to share two specific fixes if helpful.`
+      : `Hi ${cleanName} team — reviewed your website and liked how cleanly it runs. If you ever plan a seasonal landing page or sharper booking flow, Webora (https://webora.design) delivers a custom live preview in under 60 minutes after a quick brief.`;
 
   const outreach_draft = isExample
     ? `[EXAMPLE_DO_NOT_SEND] ${draftBody}`
@@ -1058,8 +1188,67 @@ export function buildProposalDocuments({
 }
 
 /**
+ * Extract a clean Indian phone/WhatsApp digit string (91XXXXXXXXXX) when present.
+ */
+export function extractIndianPhoneDigits(contactStr) {
+  const raw = String(contactStr ?? "");
+  const parts = raw.split(/[|,;/]/);
+  for (const part of parts) {
+    if (part.includes("@")) continue;
+    const digits = part.replace(/\D/g, "");
+    if (digits.length === 10 && /^[6-9]/.test(digits)) {
+      return `91${digits}`;
+    }
+    if (digits.length === 11 && digits.startsWith("0") && /^0[6-9]/.test(digits)) {
+      return `91${digits.slice(1)}`;
+    }
+    if (digits.length === 12 && digits.startsWith("91") && /^91[6-9]/.test(digits)) {
+      return digits;
+    }
+  }
+  return "";
+}
+
+/**
+ * Extract the first valid email address from a public_contact string.
+ */
+export function extractEmailAddress(contactStr) {
+  const match = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.exec(
+    String(contactStr ?? ""),
+  );
+  return match ? match[0].trim() : "";
+}
+
+/**
+ * Build pre-filled 1-click WhatsApp, mailto, and local mark-sent helper links for a lead.
+ */
+export function buildOutreachLinks(lead = {}) {
+  const contact = String(lead.public_contact ?? "");
+  const draft = String(lead.outreach_draft ?? "");
+  const business = String(lead.business_name ?? "Website Enquiry").trim();
+  const domain = normalizeDomain(lead.website_url) || String(lead.normalized_domain ?? "").trim();
+
+  const phoneDigits = extractIndianPhoneDigits(contact);
+  const email = extractEmailAddress(contact);
+
+  const whatsappUrl = phoneDigits
+    ? `https://wa.me/${phoneDigits}?text=${encodeURIComponent(draft)}`
+    : "";
+  const subject = `Quick mobile website note for ${business}`;
+  const mailtoUrl = email
+    ? `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(draft)}`
+    : "";
+
+  const safeDomain = domain || business.replace(/['"`]/g, "");
+  const markSentCmd = `$p="D:\\Development\\Webora\\marketing\\crm\\leads-crm.json"; $d=Get-Content $p -Raw | ConvertFrom-Json; $d | Where-Object { $_.normalized_domain -eq '${safeDomain}' -or $_.business_name -eq '${business.replace(/'/g, "''")}' } | ForEach-Object { $_.pipeline_stage='CONTACTED'; $_.human_approved=$true; $_.updated_at=(Get-Date).ToUniversalTime().ToString('o') }; $d | ConvertTo-Json -Depth 6 | Set-Content $p -Encoding UTF8`;
+
+  return { whatsappUrl, mailtoUrl, markSentCmd };
+}
+
+/**
  * Render a self-contained, zero-secret local HTML Visual Operations Console
- * styled in WEBORA's V3.3 Evergreen Signature palette (#efebe3 / #14130f / #b3321a).
+ * styled in WEBORA's V3.3 Evergreen Signature palette (#efebe3 / #14130f / #b3321a)
+ * with 1-click wa.me / mailto: send links, clipboard copy controls, and media previews.
  */
 export function buildOpsDashboardHtml({
   dateStr,
@@ -1067,16 +1256,23 @@ export function buildOpsDashboardHtml({
   leads = [],
   redditQueue = [],
   proposals = [],
+  mediaStatus = {},
   syncStatus = "LOCAL_CRM_ONLY",
 } = {}) {
   const isCalendarApproved = (r) =>
     String(r.Approved_By_Human ?? "").toUpperCase() === "TRUE";
+  const sortedLeads = [...leads].sort(
+    (a, b) => Number(b.lead_score ?? 0) - Number(a.lead_score ?? 0),
+  );
+  const countByStage = (stage) =>
+    leads.filter((l) => String(l.pipeline_stage ?? "").toUpperCase() === stage)
+      .length;
   const publishedPosts = calendarRows.filter((r) => r.Status === "PUBLISHED");
   const todaysPosts = calendarRows.filter((r) => r.Date === dateStr);
   const pendingContentApprovals = todaysPosts.filter(
     (r) => !isCalendarApproved(r) && r.Status !== "PUBLISHED",
   );
-  const unapprovedLeads = leads.filter(
+  const unapprovedLeads = sortedLeads.filter(
     (l) => !l.human_approved && Number(l.lead_score ?? 0) >= 50,
   );
   const unapprovedReddit = redditQueue.filter((r) => !r.human_approved);
@@ -1084,6 +1280,22 @@ export function buildOpsDashboardHtml({
     pendingContentApprovals.length +
     unapprovedLeads.length +
     unapprovedReddit.length;
+
+  const carouselSlides = Array.isArray(mediaStatus.carouselSlides)
+    ? mediaStatus.carouselSlides
+    : [];
+  const reelFrames = Array.isArray(mediaStatus.reelFrames)
+    ? mediaStatus.reelFrames
+    : [];
+  const reelMp4Available = Boolean(mediaStatus.reelMp4Available);
+  const carouselCaption = String(mediaStatus.carouselCaption ?? "");
+  const reelCaption = String(mediaStatus.reelCaption ?? "");
+  const mediaReadyLabel =
+    carouselSlides.length >= 6
+      ? reelMp4Available
+        ? "6 PNG + MP4"
+        : `6 PNG + ${reelFrames.length} Frames`
+      : "Pending";
 
   return `<!doctype html>
 <html lang="en">
@@ -1099,6 +1311,8 @@ export function buildOpsDashboardHtml({
       --ink: #14130f;
       --muted: #5c584f;
       --signal: #b3321a;
+      --amber-bg: #fff3d6;
+      --amber-ink: #8a5200;
       --rule: rgba(20, 19, 15, 0.15);
     }
     * { box-sizing: border-box; }
@@ -1120,11 +1334,7 @@ export function buildOpsDashboardHtml({
       gap: 12px;
       border-bottom: 3px solid var(--signal);
     }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
+    .brand { display: flex; align-items: center; gap: 14px; }
     .wordmark {
       font-family: "Space Grotesk", Arial, sans-serif;
       font-size: 24px;
@@ -1156,42 +1366,45 @@ export function buildOpsDashboardHtml({
       background: var(--paper-deep);
       color: var(--ink);
       text-transform: uppercase;
+      white-space: nowrap;
     }
     .badge-pill.warn { background: #fbe9e5; color: var(--signal); font-weight: 700; }
+    .badge-pill.amber { background: var(--amber-bg); color: var(--amber-ink); font-weight: 700; }
     .badge-pill.ok { background: #e4efe6; color: #1a5e2a; font-weight: 700; }
     main {
-      max-width: 1440px;
+      max-width: 1480px;
       margin: 0 auto;
       padding: 32px clamp(20px, 4vw, 56px) 64px;
     }
     .kpis {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 16px;
-      margin-bottom: 32px;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 14px;
+      margin-bottom: 28px;
     }
     .kpi {
       background: var(--plinth);
       border: 1px solid var(--rule);
       border-radius: 5px;
-      padding: 18px 20px;
+      padding: 16px 18px;
     }
     .kpi small {
       display: block;
       font-family: "Courier New", monospace;
       font-size: 11px;
-      letter-spacing: 0.09em;
+      letter-spacing: 0.08em;
       color: var(--muted);
       text-transform: uppercase;
     }
     .kpi strong {
       display: block;
       font-family: "Space Grotesk", Arial, sans-serif;
-      font-size: 32px;
-      line-height: 1.15;
+      font-size: 28px;
+      line-height: 1.2;
       margin-top: 6px;
     }
     .kpi.alert { border-left: 4px solid var(--signal); }
+    .kpi.media { border-left: 4px solid #1a5e2a; }
     section.panel {
       background: var(--plinth);
       border: 1px solid var(--rule);
@@ -1207,9 +1420,36 @@ export function buildOpsDashboardHtml({
       display: flex;
       justify-content: space-between;
       align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
       border-bottom: 1px solid var(--rule);
       padding-bottom: 12px;
     }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 4px;
+      font-family: "Space Grotesk", Arial, sans-serif;
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid var(--rule);
+      background: var(--paper);
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--paper-deep); }
+    .btn-wa { background: #1a5e2a; color: #fff; border-color: #1a5e2a; }
+    .btn-wa:hover { background: #144b21; }
+    .btn-mail { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+    .btn-mail:hover { background: #2c2922; }
+    .btn-signal { background: var(--signal); color: #fff; border-color: var(--signal); }
+    .btn-signal:hover { background: #932713; }
+    .btn.copied { background: #1a5e2a; color: #fff; border-color: #1a5e2a; }
+    .action-stack { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .cards {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
@@ -1226,11 +1466,7 @@ export function buildOpsDashboardHtml({
       font-size: 16px;
       font-family: "Space Grotesk", Arial, sans-serif;
     }
-    .meta {
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 10px;
-    }
+    .meta { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
     pre.draft {
       white-space: pre-wrap;
       word-break: break-word;
@@ -1239,18 +1475,53 @@ export function buildOpsDashboardHtml({
       border-radius: 3px;
       padding: 10px 12px;
       font-family: inherit;
-      font-size: 13px;
+      font-size: 12.5px;
       margin: 8px 0 0;
     }
-    .table-wrap { overflow-x: auto; }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
+    .media-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
     }
+    .media-thumb {
+      display: block;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      border-radius: 4px;
+      overflow: hidden;
+      text-decoration: none;
+      color: var(--ink);
+    }
+    .media-thumb img { width: 100%; height: auto; display: block; }
+    .media-thumb span {
+      display: block;
+      padding: 6px 8px;
+      font-family: "Courier New", monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .media-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .media-split { grid-template-columns: 1fr; }
+    }
+    video.reel-player {
+      width: 100%;
+      max-height: 460px;
+      border-radius: 6px;
+      background: var(--ink);
+      border: 1px solid var(--rule);
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td {
       text-align: left;
-      padding: 10px 12px;
+      padding: 11px 12px;
       border-bottom: 1px solid var(--rule);
       vertical-align: top;
     }
@@ -1272,9 +1543,7 @@ export function buildOpsDashboardHtml({
         <path transform="translate(12 13) scale(.1)" fill="#14130f" d="M0 0L75 320H130L200 150L270 320H325L400 0H335L285 210L223 50H177L115 210L65 0Z"/>
         <rect x="12" y="50" width="16" height="3" fill="#b3321a"/>
       </svg>
-      <div>
-        <div class="wordmark">webora<span>&#10035;</span></div>
-      </div>
+      <div><div class="wordmark">webora<span>&#10035;</span></div></div>
       <span class="badge">Visual Operations Console</span>
     </div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -1287,55 +1556,159 @@ export function buildOpsDashboardHtml({
   <main>
     <div class="kpis">
       <div class="kpi alert">
-        <small>Pending Human Approvals</small>
+        <small>Pending Approvals</small>
         <strong>${totalPendingApprovals}</strong>
       </div>
       <div class="kpi">
-        <small>CRM Leads Tracked</small>
+        <small>Total Leads</small>
         <strong>${leads.length}</strong>
       </div>
       <div class="kpi">
-        <small>Reddit Value Drafts</small>
-        <strong>${redditQueue.length}</strong>
+        <small>Qualified</small>
+        <strong>${countByStage("QUALIFIED")}</strong>
       </div>
       <div class="kpi">
-        <small>30-Day Calendar Published</small>
-        <strong>${publishedPosts.length} / ${calendarRows.length}</strong>
+        <small>Discovered</small>
+        <strong>${countByStage("DISCOVERED")}</strong>
       </div>
       <div class="kpi">
-        <small>Proposals Generated</small>
-        <strong>${proposals.length}</strong>
+        <small>Contacted</small>
+        <strong>${countByStage("CONTACTED")}</strong>
+      </div>
+      <div class="kpi">
+        <small>Won</small>
+        <strong>${countByStage("WON")}</strong>
+      </div>
+      <div class="kpi media">
+        <small>Media Ready</small>
+        <strong style="font-size:20px">${escapeHtml(mediaReadyLabel)}</strong>
+      </div>
+      <div class="kpi">
+        <small>Calendar / Proposals</small>
+        <strong style="font-size:22px">${publishedPosts.length}/${calendarRows.length} · ${proposals.length}</strong>
       </div>
     </div>
 
-    <section class="panel" aria-labelledby="leads-heading">
-      <h2 id="leads-heading">
-        <span>01 / CRM Leads &amp; Diagnostic Outreach Queue</span>
-        <span class="badge-pill ${unapprovedLeads.length ? "warn" : "ok"}">${unapprovedLeads.length} Awaiting Approval</span>
+    <section class="panel" aria-labelledby="outreach-heading">
+      <h2 id="outreach-heading">
+        <span>01 / 1-Click Outreach Send Queue (Highest Score First)</span>
+        <span class="badge-pill ${unapprovedLeads.length ? "amber" : "ok"}">${unapprovedLeads.length} Awaiting Verification</span>
       </h2>
       ${
-        leads.length === 0
+        sortedLeads.length === 0
           ? "<p>No leads in CRM yet. Run <code>npm run ops:audit</code> to score prospects.</p>"
-          : `<div class="cards">${leads
-              .slice(0, 12)
-              .map(
-                (lead) => `<article class="card">
-              <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
-                <h3>${escapeHtml(lead.business_name)}</h3>
-                <span class="badge-pill ${lead.human_approved ? "ok" : "warn"}">${lead.human_approved ? "Approved" : "Approval Needed"} &middot; ${Number(lead.lead_score ?? 0)}/100</span>
-              </div>
-              <div class="meta">${escapeHtml(lead.website_url || "No website")} &middot; ${escapeHtml(lead.industry || "General")} &middot; Stage: <strong>${escapeHtml(lead.pipeline_stage || "DISCOVERED")}</strong> &middot; Fit: <strong>${escapeHtml(lead.recommended_service || "Business websites")}</strong></div>
-              <div class="meta"><strong>Identified Gap:</strong> ${escapeHtml(lead.identified_problem)}</div>
-              <pre class="draft">${escapeHtml(lead.outreach_draft)}</pre>
-            </article>`,
-              )
-              .join("")}</div>`
+          : `<div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Business &amp; Score</th>
+                <th>Verified Flaws &amp; Fit</th>
+                <th>Draft Message &amp; 1-Click Send Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${sortedLeads
+                .map((lead, idx) => {
+                  const links = buildOutreachLinks(lead);
+                  const msgId = `lead-msg-${idx}`;
+                  const markId = `lead-mark-${idx}`;
+                  const verifyBadge = lead.human_approved
+                    ? `<span class="badge-pill ok">Approved</span>`
+                    : `<span class="badge-pill amber">VERIFY ON PHONE</span>`;
+                  return `<tr>
+                    <td style="min-width:220px">
+                      <strong>${escapeHtml(lead.business_name)}</strong><br/>
+                      <span class="meta">${escapeHtml(lead.website_url || "No URL")}</span><br/>
+                      <span class="meta">${escapeHtml(lead.industry || "General")} &middot; ${escapeHtml(lead.location || "")}</span><br/>
+                      <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
+                        <span class="badge-pill ${Number(lead.lead_score ?? 0) >= 50 ? "warn" : ""}">Score ${Number(lead.lead_score ?? 0)}/100</span>
+                        <span class="badge-pill">${escapeHtml(lead.pipeline_stage || "DISCOVERED")}</span>
+                        ${verifyBadge}
+                      </div>
+                      ${lead.public_contact ? `<div class="meta" style="margin-top:6px"><strong>Contact:</strong> ${escapeHtml(lead.public_contact)}</div>` : ""}
+                    </td>
+                    <td style="min-width:240px;max-width:340px">
+                      <div><strong>Recommended:</strong> ${escapeHtml(lead.recommended_service || "Business websites")}</div>
+                      <div class="meta" style="margin-top:4px">${escapeHtml(lead.identified_problem)}</div>
+                    </td>
+                    <td style="min-width:340px">
+                      <pre class="draft" id="${msgId}">${escapeHtml(lead.outreach_draft)}</pre>
+                      <textarea hidden id="${markId}">${escapeHtml(links.markSentCmd)}</textarea>
+                      <div class="action-stack">
+                        ${links.whatsappUrl ? `<a class="btn btn-wa" href="${escapeHtml(links.whatsappUrl)}" target="_blank" rel="noopener noreferrer">Open WhatsApp &nearr;</a>` : ""}
+                        ${links.mailtoUrl ? `<a class="btn btn-mail" href="${escapeHtml(links.mailtoUrl)}">Open Email &nearr;</a>` : ""}
+                        <button type="button" class="btn" data-copy-target="${msgId}">Copy Message</button>
+                        <button type="button" class="btn" data-copy-target="${markId}">Mark Sent?</button>
+                      </div>
+                    </td>
+                  </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </div>`
       }
+    </section>
+
+    <section class="panel" aria-labelledby="media-heading">
+      <h2 id="media-heading">
+        <span>02 / Ready-to-Post Media (Carousel 01 &amp; Reel 01)</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <a class="btn btn-signal" href="https://www.instagram.com/webora.web.design/" target="_blank" rel="noopener noreferrer">Open @webora.web.design &nearr;</a>
+        </div>
+      </h2>
+      <div class="media-split">
+        <div>
+          <div class="meta"><strong>6-Slide Instagram Carousel (1080&times;1350 PNG)</strong></div>
+          ${
+            carouselSlides.length > 0
+              ? `<div class="media-grid">${carouselSlides
+                  .map(
+                    (relPath, idx) => `<a class="media-thumb" href="${escapeHtml(relPath)}" target="_blank" rel="noopener noreferrer">
+                      <img src="${escapeHtml(relPath)}" alt="Carousel slide ${idx + 1}" loading="lazy" />
+                      <span>slide-0${idx + 1}.png</span>
+                    </a>`,
+                  )
+                  .join("")}</div>`
+              : `<p class="meta">Run <code>npm run ops:media</code> to render carousel-01-60min-preview PNG slides.</p>`
+          }
+          ${
+            carouselCaption
+              ? `<pre class="draft" id="ig-carousel-caption">${escapeHtml(carouselCaption)}</pre>
+                 <div class="action-stack"><button type="button" class="btn btn-signal" data-copy-target="ig-carousel-caption">Copy Instagram Caption</button></div>`
+              : ""
+          }
+        </div>
+        <div>
+          <div class="meta"><strong>Reel 01 (1080&times;1920 Vertical)</strong></div>
+          ${
+            reelMp4Available
+              ? `<video class="reel-player" controls preload="metadata" src="../reels/reel-01-60min-preview.mp4"></video>`
+              : reelFrames.length > 0
+                ? `<div class="media-grid" style="grid-template-columns:repeat(2,1fr)">${reelFrames
+                    .map(
+                      (relPath, idx) => `<a class="media-thumb" href="${escapeHtml(relPath)}" target="_blank" rel="noopener noreferrer">
+                        <img src="${escapeHtml(relPath)}" alt="Reel frame ${idx + 1}" loading="lazy" />
+                        <span>scene-0${idx + 1}.png</span>
+                      </a>`,
+                    )
+                    .join("")}</div>
+                  <div class="meta">Vertical PNG frames ready (install ffmpeg / set <code>FFMPEG_PATH</code> to stitch MP4).</div>`
+                : `<p class="meta">Run <code>npm run ops:media</code> to render Reel 01.</p>`
+          }
+          ${
+            reelCaption
+              ? `<pre class="draft" id="ig-reel-caption">${escapeHtml(reelCaption)}</pre>
+                 <div class="action-stack"><button type="button" class="btn" data-copy-target="ig-reel-caption">Copy Reel Caption</button></div>`
+              : ""
+          }
+        </div>
+      </div>
     </section>
 
     <section class="panel" aria-labelledby="reddit-heading">
       <h2 id="reddit-heading">
-        <span>02 / Reddit Community Help Queue (Zero-Link Value Replies)</span>
+        <span>03 / Reddit Community Help Queue (Zero-Link Value Replies)</span>
         <span class="badge-pill ${unapprovedReddit.length ? "warn" : "ok"}">${unapprovedReddit.length} Awaiting Review</span>
       </h2>
       ${
@@ -1344,13 +1717,17 @@ export function buildOpsDashboardHtml({
           : `<div class="cards">${redditQueue
               .slice(0, 8)
               .map(
-                (item) => `<article class="card">
+                (item, idx) => `<article class="card">
               <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
                 <h3>r/${escapeHtml(item.subreddit)} &mdash; ${escapeHtml(item.title)}</h3>
                 <span class="badge-pill warn">Score ${Number(item.relevance_score ?? 0)}/100</span>
               </div>
-              <div class="meta">Category: <strong>${escapeHtml(item.pain_category)}</strong> &middot; Approved: <strong>${item.human_approved ? "TRUE" : "FALSE"}</strong> ${item.url ? `&middot; <span>${escapeHtml(item.url)}</span>` : ""}</div>
-              <pre class="draft">${escapeHtml(item.reply_draft)}</pre>
+              <div class="meta">Category: <strong>${escapeHtml(item.pain_category)}</strong> &middot; Approved: <strong>${item.human_approved ? "TRUE" : "FALSE"}</strong></div>
+              <pre class="draft" id="reddit-msg-${idx}">${escapeHtml(item.reply_draft)}</pre>
+              <div class="action-stack">
+                <button type="button" class="btn" data-copy-target="reddit-msg-${idx}">Copy Reply</button>
+                ${item.url ? `<a class="btn" href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">Open Thread &nearr;</a>` : ""}
+              </div>
             </article>`,
               )
               .join("")}</div>`
@@ -1359,7 +1736,7 @@ export function buildOpsDashboardHtml({
 
     <section class="panel" aria-labelledby="calendar-heading">
       <h2 id="calendar-heading">
-        <span>03 / 30-Day Content &amp; Reel Calendar</span>
+        <span>04 / 30-Day Content &amp; Reel Calendar</span>
         <span class="badge-pill">${todaysPosts.length} Scheduled for ${escapeHtml(dateStr)}</span>
       </h2>
       <div class="table-wrap">
@@ -1394,6 +1771,28 @@ export function buildOpsDashboardHtml({
       </div>
     </section>
   </main>
+  <script>
+    document.addEventListener("click", async function (event) {
+      var btn = event.target.closest("[data-copy-target]");
+      if (!btn) return;
+      var target = document.getElementById(btn.getAttribute("data-copy-target"));
+      if (!target) return;
+      var text = target.tagName === "TEXTAREA" ? target.value : target.textContent;
+      var prev = btn.textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = "Copied!";
+        btn.classList.add("copied");
+        setTimeout(function () {
+          btn.textContent = prev;
+          btn.classList.remove("copied");
+        }, 1600);
+      } catch (_err) {
+        btn.textContent = "Select & Ctrl+C";
+        setTimeout(function () { btn.textContent = prev; }, 1600);
+      }
+    });
+  </script>
 </body>
 </html>
 `;

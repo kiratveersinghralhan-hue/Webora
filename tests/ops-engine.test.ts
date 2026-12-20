@@ -4,6 +4,11 @@ import {
   stringifyCsv,
   normalizeDomain,
   analyzeHtmlSignals,
+  detectFreeSubdomain,
+  mergeContactPageSignals,
+  extractIndianPhoneDigits,
+  extractEmailAddress,
+  buildOutreachLinks,
   scoreLead,
   deduplicateLeads,
   buildDailyBrief,
@@ -499,5 +504,144 @@ describe("ops-core: client onboarding/invoice drafts and evening digest", () => 
     expect(digest).toContain("Approve Tomorrow's Content (1)");
     expect(digest).toContain("Studio Vana");
     expect(digest).toContain("REDDIT-REVIEW-2026-12-20.md");
+  });
+});
+
+describe("ops-core: subdomain, placeholder detection, contact-page merge, and 1-click outreach links", () => {
+  it("flags free subdomains (grexa.site) as high-intent FREE_SUBDOMAIN recommending Landing pages", () => {
+    expect(detectFreeSubdomain("https://car-detailing-studio.grexa.site/")).toEqual({
+      isFreeSubdomain: true,
+      freeSubdomainProvider: "grexa.site",
+    });
+    expect(detectFreeSubdomain("https://detailingwizards.in/").isFreeSubdomain).toBe(false);
+
+    const signals = analyzeHtmlSignals(
+      `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Car Detailing Studio Mohali</title><meta name="description" content="Professional car detailing and ceramic coating services across Mohali and Chandigarh."></head><body><a href="https://wa.me/919800000000">WhatsApp</a></body></html>`,
+      { status: 200, finalUrl: "https://car-detailing-studio.grexa.site/" },
+    );
+    expect(signals.isFreeSubdomain).toBe(true);
+    const scored = scoreLead(signals, {
+      business_name: "Car Detailing Studio Mohali",
+      website_url: "https://car-detailing-studio.grexa.site/",
+      industry: "Car Detailing",
+      location: "Chandigarh",
+    });
+    expect(scored.identified_problem).toContain("FREE_SUBDOMAIN");
+    expect(scored.recommended_service).toBe("Landing pages");
+    expect(scored.lead_score).toBeGreaterThanOrEqual(45);
+    expect(scored.outreach_draft).toContain("free subdomain");
+  });
+
+  it("detects leaked template placeholder names while ignoring script blocks", () => {
+    const html = `<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Luxury Salon & Academy</title><meta name="description" content="Hair styling and bridal makeup salon serving Patiala and Punjab."></head>
+      <body>
+        <script>const dummy = "john doe";</script>
+        <div class="testimonial"><p>Lorem ipsum dolor sit amet</p><span>Lily Taylor</span><span>Olivia Smith</span></div>
+        <a href="tel:+919800000000">Call</a>
+      </body></html>`;
+    const signals = analyzeHtmlSignals(html, {
+      status: 200,
+      finalUrl: "https://salon-demo.example/",
+    });
+    expect(signals.hasPlaceholderContent).toBe(true);
+    expect(signals.placeholderMatches).toEqual(
+      expect.arrayContaining(["Lorem ipsum", "Lily Taylor", "Olivia Smith"]),
+    );
+    expect(signals.placeholderMatches.join(" ").toLowerCase()).not.toContain("john doe");
+
+    const scored = scoreLead(signals, {
+      business_name: "Demo Salon",
+      website_url: "https://salon-demo.example/",
+      industry: "Salon",
+    });
+    expect(scored.identified_problem).toContain("PLACEHOLDER_CONTENT");
+    expect(scored.identified_problem).toContain("Lily Taylor");
+    expect(scored.outreach_draft).toContain("Lily Taylor");
+  });
+
+  it("merges secondary /contact or /track page CTAs so multi-page sites are not falsely flagged", () => {
+    const home = analyzeHtmlSignals(
+      `<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Detailing Wizards Mohali</title><meta name="description" content="Premium ceramic coating and PPF studio in Mohali and Tricity region."></head><body><h1>Detailing Wizards</h1></body></html>`,
+      { status: 200, finalUrl: "https://detailingwizards.in/" },
+    );
+    const contact = analyzeHtmlSignals(
+      `<html><body><form><input name="phone"><button type="submit">Track your booking</button></form><a href="https://wa.me/919800000000">WhatsApp</a></body></html>`,
+      { status: 200, finalUrl: "https://detailingwizards.in/track" },
+    );
+    const merged = mergeContactPageSignals(home, contact);
+    expect(merged.hasFormElement).toBe(true);
+    expect(merged.hasBookingOrEnquiryCta).toBe(true);
+    expect(merged.hasWhatsappCta).toBe(true);
+
+    const scored = scoreLead(merged, {
+      business_name: "Detailing Wizards",
+      website_url: "https://detailingwizards.in/",
+      industry: "Car Detailing",
+    });
+    expect(scored.identified_problem).not.toContain("No verified direct enquiry form");
+    expect(scored.outreach_draft).not.toContain("no verified direct enquiry form");
+  });
+
+  it("builds valid Indian wa.me / mailto links and 1-click media dashboard controls", () => {
+    expect(extractIndianPhoneDigits("8264442840")).toBe("918264442840");
+    expect(extractIndianPhoneDigits("099140 48420")).toBe("919914048420");
+    expect(extractIndianPhoneDigits("9814277988 | info@thedetailingmafia.com")).toBe("919814277988");
+    expect(extractEmailAddress("9814277988 | info@thedetailingmafia.com")).toBe("info@thedetailingmafia.com");
+
+    const links = buildOutreachLinks({
+      business_name: "The Detailing Mafia Patiala",
+      website_url: "https://www.thedetailingmafia.com/locate-our-outlets/Patiala",
+      public_contact: "9814277988 | info@thedetailingmafia.com",
+      outreach_draft: "Hi team — quick mobile note.",
+    });
+    expect(links.whatsappUrl).toContain("https://wa.me/919814277988?text=");
+    expect(links.mailtoUrl).toContain("mailto:info@thedetailingmafia.com?");
+
+    const dashboard = buildOpsDashboardHtml({
+      dateStr: "2026-12-21",
+      leads: [
+        {
+          business_name: "The Detailing Mafia Patiala",
+          website_url: "https://www.thedetailingmafia.com/locate-our-outlets/Patiala",
+          public_contact: "9814277988 | info@thedetailingmafia.com",
+          lead_score: 72,
+          pipeline_stage: "QUALIFIED",
+          identified_problem: "Missing meta description",
+          outreach_draft: "Hi team — quick note.",
+          human_approved: false,
+        },
+      ],
+      mediaStatus: {
+        carouselSlides: [
+          "../carousels/carousel-01-60min-preview/slide-01.png",
+          "../carousels/carousel-01-60min-preview/slide-02.png",
+        ],
+        carouselCaption: "Test IG caption",
+        reelMp4Available: false,
+        reelFrames: ["../reels/reel-01-60min-preview/scene-01.png"],
+        reelCaption: "Test Reel caption",
+      },
+      redditQueue: [
+        {
+          id: "r1",
+          subreddit: "smallbusiness",
+          title: "Need site critique",
+          skip: false,
+          skip_reason: "",
+          relevance_score: 85,
+          pain_category: "CONVERSION_DROP",
+          reply_draft: "Focus above the fold.",
+          human_approved: false,
+        },
+      ],
+    });
+    expect(dashboard).toContain("https://wa.me/919814277988?text=");
+    expect(dashboard).toContain("mailto:info@thedetailingmafia.com?");
+    expect(dashboard).toContain("Copy Message");
+    expect(dashboard).toContain("VERIFY ON PHONE");
+    expect(dashboard).toContain("Copy Instagram Caption");
+    expect(dashboard).toContain("Copy Reply");
+    expect(dashboard).toContain("../carousels/carousel-01-60min-preview/slide-01.png");
+    expect(dashboard).not.toMatch(/SUPABASE_SERVICE_ROLE_KEY|META_PAGE_ACCESS_TOKEN|YOUTUBE_CLIENT_SECRET/);
   });
 });
